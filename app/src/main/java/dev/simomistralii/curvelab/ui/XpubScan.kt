@@ -106,10 +106,10 @@ fun XpubScanScreen(model: AppModel) {
             label = { Text(tr("Extended public key", "Clé publique étendue", "المفتاح العام الممتد")) },
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp), verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = change == 0, onClick = { change = 0 },
+        ChipRow {
+            FilterChip(selected = change == 0, onClick = { change = 0 }, colors = labChipColors(),
                 label = { Text(tr("receive", "réception", "استقبال")) })
-            FilterChip(selected = change == 1, onClick = { change = 1 },
+            FilterChip(selected = change == 1, onClick = { change = 1 }, colors = labChipColors(),
                 label = { Text(tr("change", "monnaie", "فكّة")) })
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {

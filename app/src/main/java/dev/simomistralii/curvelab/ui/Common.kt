@@ -6,8 +6,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
+import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -50,6 +55,41 @@ fun Panel(modifier: Modifier = Modifier, accent: Color = Mint, content: @Composa
         content = content
     )
 }
+
+/**
+ * A row of chips that wraps.
+ *
+ * A plain Row of four chips ran off the right edge on a 411 dp screen: the last
+ * one broke its label across two lines and still overflowed. French and Arabic
+ * labels are longer than the English ones they were laid out against, so the
+ * wrapping is the fix rather than shorter words.
+ */
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChipRow(label: String? = null, content: @Composable FlowRowScope.() -> Unit) {
+    if (label != null) {
+        Label(label)
+        Spacer(Modifier.height(2.dp))
+    }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+        content = content,
+    )
+}
+
+/**
+ * Chip colours from this app's palette. The Material default picks the theme's
+ * secondary container for a selected chip, which came out a dull mauve beside
+ * the mint and violet everything else uses.
+ */
+@Composable
+fun labChipColors(): SelectableChipColors = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = Mint.copy(alpha = 0.18f),
+    selectedLabelColor = Mint,
+    selectedLeadingIconColor = Mint,
+)
 
 @Composable
 fun SectionTitle(text: String, trailing: String? = null) {

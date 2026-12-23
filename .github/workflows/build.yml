@@ -53,6 +53,19 @@ jobs:
         with:
           name: curvelab-screens
           path: screenshots/*.png
+      # TEMPORARY, removed in the follow-up commit: the artefact store cannot be
+      # reached from where these screens are being reviewed, so the new ones go
+      # through the log instead.
+      - name: Print the new screens
+        if: always()
+        run: |
+          for f in 03-attacks 05-selftest 06-timing 13-hash 14-codec 19-xpub-scan 20-script-ar; do
+            if [ -f "screenshots/$f.png" ]; then
+              echo "=====BEGIN $f"
+              base64 -w 200 "screenshots/$f.png"
+              echo "=====END $f"
+            fi
+          done
 
   release:
     runs-on: ubuntu-latest

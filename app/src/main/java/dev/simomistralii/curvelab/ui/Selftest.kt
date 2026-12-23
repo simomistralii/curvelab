@@ -114,15 +114,15 @@ fun SelftestScreen(model: AppModel) {
             label = { Text(tr("Search a check or a source", "Chercher un test ou une source", "ابحث عن اختبار أو مصدر")) },
             modifier = Modifier.fillMaxWidth()
         )
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-            FilterChip(selected = only == "all", onClick = { only = "all" },
+        ChipRow {
+            FilterChip(selected = only == "all", onClick = { only = "all" }, colors = labChipColors(),
                 label = { Text(tr("all ${checks.size}", "tous ${checks.size}", "الكل ${checks.size}")) })
-            FilterChip(selected = only == "pass", onClick = { only = "pass" },
+            FilterChip(selected = only == "pass", onClick = { only = "pass" }, colors = labChipColors(),
                 label = { Text(tr("pass $passed", "réussis $passed", "ناجح $passed")) })
-            FilterChip(selected = only == "limitation", onClick = { only = "limitation" },
+            FilterChip(selected = only == "limitation", onClick = { only = "limitation" }, colors = labChipColors(),
                 label = { Text(tr("not run $limitations", "non exécutés $limitations", "غير منفّذ $limitations")) })
             if (failed > 0) {
-                FilterChip(selected = only == "fail", onClick = { only = "fail" },
+                FilterChip(selected = only == "fail", onClick = { only = "fail" }, colors = labChipColors(),
                     label = { Text(tr("failed $failed", "échecs $failed", "فاشل $failed")) })
             }
         }

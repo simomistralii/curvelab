@@ -129,11 +129,11 @@ fun HashScreen(model: AppModel) {
     ) {
         OutlinedTextField(value = data, onValueChange = { data = it },
             label = { Text(tr("Input", "Entrée", "المدخل")) }, modifier = Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = asText, onClick = { asText = true },
+        ChipRow {
+            FilterChip(selected = asText, onClick = { asText = true }, colors = labChipColors(),
                 label = { Text(tr("text", "texte", "نص")) })
-            Spacer(Modifier.width(8.dp))
-            FilterChip(selected = !asText, onClick = { asText = false }, label = { Text("hex") })
+            FilterChip(selected = !asText, onClick = { asText = false }, colors = labChipColors(),
+                label = { Text("hex") })
         }
         OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true,
             label = { Text(tr("HMAC key, hex, optional", "Clé HMAC, hex, facultative", "مفتاح HMAC، ست عشري، اختياري")) },
@@ -195,15 +195,16 @@ fun CodecScreen(model: AppModel) {
             "Base58Check, Bech32 et Bech32m dans les deux sens, avec la somme de contrôle affichée et un refus formulé comme le BIP le formule.",
             "Base58Check وBech32 وBech32m في الاتجاهين، مع إظهار المجموع التحققي ورفض بصياغة الـ BIP نفسها.")
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = decoding, onClick = { decoding = true },
+        ChipRow {
+            FilterChip(selected = decoding, onClick = { decoding = true }, colors = labChipColors(),
                 label = { Text(tr("Decode", "Décoder", "فك")) })
-            FilterChip(selected = !decoding, onClick = { decoding = false },
+            FilterChip(selected = !decoding, onClick = { decoding = false }, colors = labChipColors(),
                 label = { Text(tr("Encode", "Encoder", "ترميز")) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChipRow {
             listOf("base58check", "bech32", "bech32m", "base58").forEach { k ->
-                FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) })
+                FilterChip(selected = kind == k, onClick = { kind = k }, colors = labChipColors(),
+                    label = { Text(k) })
             }
         }
         OutlinedTextField(value = data, onValueChange = { data = it },

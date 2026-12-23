@@ -103,18 +103,16 @@ fun TimingScreen(model: AppModel) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
         )
 
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label(tr("repetitions", "répétitions", "التكرارات"))
+        ChipRow(tr("repetitions", "répétitions", "التكرارات")) {
             listOf(3, 5, 10).forEach { n ->
                 FilterChip(selected = reps == n, onClick = { reps = n }, enabled = !running,
-                    label = { Text("$n") })
+                    colors = labChipColors(), label = { Text("$n") })
             }
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp), verticalAlignment = Alignment.CenterVertically) {
-            Label(tr("keep the fastest", "garder les plus rapides", "أبقِ الأسرع"))
+        ChipRow(tr("keep the fastest", "garder les plus rapides", "أبقِ الأسرع")) {
             listOf(1.0, 0.95, 0.9).forEach { c ->
                 FilterChip(selected = crop == c, onClick = { crop = c }, enabled = !running,
-                    label = { Text("${(c * 100).toInt()}%") })
+                    colors = labChipColors(), label = { Text("${(c * 100).toInt()}%") })
             }
         }
 
