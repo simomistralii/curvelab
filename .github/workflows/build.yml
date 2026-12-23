@@ -53,17 +53,6 @@ jobs:
         with:
           name: curvelab-screens
           path: screenshots/*.png
-      # TEMPORARY: prints three rendered screens into the log so they can be
-      # read without downloading the artifact. Removed in the next commit.
-      - name: Screens into the log
-        if: always()
-        run: |
-          for f in 03-attacks 02-visualiser 04-watchlist; do
-            echo "BEGIN_PNG_$f"
-            base64 -w0 "screenshots/$f.png" || true
-            echo ""
-            echo "END_PNG_$f"
-          done
 
   release:
     runs-on: ubuntu-latest
