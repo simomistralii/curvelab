@@ -7,3 +7,4 @@ keystore.properties
 .idea/
 native/target/
 .kotlin/
+app/src/main/jniLibs/

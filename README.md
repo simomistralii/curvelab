@@ -60,6 +60,10 @@ The native core is `native/` (Rust, no dependencies). The UI is `app/`
 (Kotlin, Compose, Material 3). The JNI boundary is one function in
 `native/jni/jni_shim.c`; everything else crosses as a string.
 
+The compiled `libcurvelab.so` is not committed. It is built by `build-native.sh`
+into `app/src/main/jniLibs/`, so a checkout always builds the library from the
+source next to it instead of running a binary of unknown age.
+
 ## Tests
 
 ```sh
