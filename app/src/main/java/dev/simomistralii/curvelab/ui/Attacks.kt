@@ -12,7 +12,10 @@ import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalHapticFeedback
+import androidx.compose.ui.platform.LocalView
 import androidx.compose.ui.unit.dp
 import dev.simomistralii.curvelab.core.Core
 import dev.simomistralii.curvelab.core.Native
@@ -46,6 +49,20 @@ fun AttacksScreen(model: AppModel) {
     val maxBits = model.effort.maxBits
     LaunchedEffect(maxBits) { if (bits > maxBits) bits = maxBits }
 
+    // A search at 30 bits runs for minutes with nothing to touch, so the screen
+    // would dim and sleep and the foreground loop would stall. The flag is tied
+    // to the run and cleared when the screen goes away, so it can never be left
+    // on: a background run already has the service and needs no awake screen.
+    val view = LocalView.current
+    DisposableEffect(running, background) {
+        view.keepScreenOn = running && !background
+        onDispose { view.keepScreenOn = false }
+    }
+
+    // One buzz when a run ends, because the answer arrives while the phone is
+    // face down on a desk.
+    val haptics = LocalHapticFeedback.current
+
     // The background run posts a notification, which Android 13 and later will
     // not show unless this is granted. Asked at the moment it is needed.
     val askNotify = rememberLauncherForActivityResult(ActivityResultContracts.RequestPermission()) { }
@@ -60,6 +77,7 @@ fun AttacksScreen(model: AppModel) {
                 running = false
                 background = false
                 model.addRun(kind, bits, order, ops, elapsed, found, model.effort.label, found == null)
+                haptics.performHapticFeedback(HapticFeedbackType.LongPress)
             }
         }
     }
@@ -87,6 +105,7 @@ fun AttacksScreen(model: AppModel) {
                 if (o.optBoolean("done")) {
                     running = false
                     model.addRun(kind, bits, order, ops, elapsed, found, model.effort.label, found == null)
+                    haptics.performHapticFeedback(HapticFeedbackType.LongPress)
                 }
             }
             delay(1)

@@ -30,6 +30,12 @@ fun HistoryScreen(model: AppModel) {
         uri?.let { u -> context.contentResolver.openOutputStream(u)?.use { it.write(model.exportRuns().toByteArray()) } }
     }
 
+    // JSON archives a run; a CSV lets it be plotted. A sheet or R opens the CSV
+    // with no work, which is what a measurement is for.
+    val csvLauncher = rememberLauncherForActivityResult(ActivityResultContracts.CreateDocument("text/csv")) { uri ->
+        uri?.let { u -> context.contentResolver.openOutputStream(u)?.use { it.write(model.exportRunsCsv().toByteArray()) } }
+    }
+
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(tr("Run history", "Historique", "سجل التشغيل"), style = MaterialTheme.typography.headlineSmall, color = Paper)
@@ -95,7 +101,9 @@ fun HistoryScreen(model: AppModel) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { exportLauncher.launch("curvelab-runs.json") },
-                enabled = runs.isNotEmpty()) { Text(tr("Export", "Exporter", "تصدير")) }
+                enabled = runs.isNotEmpty()) { Text(tr("Export JSON", "Exporter en JSON", "تصدير JSON")) }
+            OutlinedButton(onClick = { csvLauncher.launch("curvelab-runs.csv") },
+                enabled = runs.isNotEmpty()) { Text(tr("Export CSV", "Exporter en CSV", "تصدير CSV")) }
             TextButton(onClick = { model.clearRuns(); selected = emptyList() },
                 enabled = runs.isNotEmpty()) { Text(tr("Clear", "Vider", "مسح"), color = Rose) }
         }

@@ -84,4 +84,34 @@ class RunHistory(context: Context) {
             put("runs", arr)
         }.toString(2)
     }
+
+    /**
+     * The same runs as a spreadsheet.
+     *
+     * JSON was the only way out, which means the runs could be archived and not
+     * plotted: a sheet or R reads a CSV and does not read this JSON without
+     * work. The caveat rides on the first line as a comment so it cannot be
+     * separated from the numbers, and every field is a plain value with no
+     * comma in it, so no quoting is needed.
+     */
+    fun exportCsv(runs: List<RunRecord>): String {
+        val sb = StringBuilder()
+        sb.append("# Curve Lab measured runs. Toy curves of 8 to 63 bits; ")
+            .append("nothing here says anything about a 256-bit key.\n")
+        sb.append("at_unix_ms,kind,bits,curve_order,ops,elapsed_ms,ops_per_second,found,table_size,effort,capped\n")
+        runs.forEach { r ->
+            sb.append(r.at).append(',')
+                .append(r.kind).append(',')
+                .append(r.bits).append(',')
+                .append(r.order).append(',')
+                .append(r.ops).append(',')
+                .append(r.elapsedMs).append(',')
+                .append(String.format(java.util.Locale.US, "%.1f", r.opsPerSec)).append(',')
+                .append(r.found?.toString() ?: "").append(',')
+                .append(r.tableSize).append(',')
+                .append(r.effort).append(',')
+                .append(r.capped).append('\n')
+        }
+        return sb.toString()
+    }
 }
