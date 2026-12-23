@@ -10,6 +10,8 @@ pub mod codec;
 pub mod hashes;
 pub mod k1;
 pub mod u256;
+pub mod schnorr;
+pub mod script;
 pub mod selftest;
 pub mod timing;
 pub mod toy;
@@ -88,6 +90,53 @@ pub const MAX_PATH: usize = 255;
 /// promptly however large a budget it is handed.
 pub const MAX_BUDGET: u32 = 1 << 20;
 pub const MAX_SLICE_MS: u64 = 250;
+
+/// The most addresses one call to op 17 will scan. Every row costs a child
+/// derivation and a taproot tweak, so this is the bound on how long a single
+/// scan can hold the thread that called it; the app pages through a longer
+/// range by asking for the next hundred.
+pub const MAX_SCAN: u32 = 100;
+
+/// Bytes from a lower- or upper-case hex string, with the reason when it is
+/// not one. Every op that takes bytes goes through this, so "not hex" and
+/// "odd length" are worded the same wherever they come from.
+fn hex_bytes(s: &str) -> Result<Vec<u8>, String> {
+    let t = s.trim();
+    if t.len() % 2 != 0 {
+        return Err(format!("hex has an odd number of digits ({})", t.len()));
+    }
+    let b = t.as_bytes();
+    let mut out = Vec::with_capacity(t.len() / 2);
+    for i in (0..b.len()).step_by(2) {
+        let hi = (b[i] as char).to_digit(16);
+        let lo = (b[i + 1] as char).to_digit(16);
+        match (hi, lo) {
+            (Some(h), Some(l)) => out.push((h * 16 + l) as u8),
+            // The offending pair goes out as bytes, not as a slice of the
+            // string: `&t[i..i + 2]` panics when i + 2 lands inside a
+            // multi-byte character, and the whole point of this function is
+            // that nothing a caller pastes in can panic.
+            _ => return Err(format!(
+                "the pair {:02x}{:02x} at offset {} is not two hex digits",
+                b[i], b[i + 1], i)),
+        }
+    }
+    Ok(out)
+}
+
+/// Bytes of an exact length, for the places where a wrong length is the most
+/// likely mistake and saying so is more use than "not hex".
+fn hex_exact(s: &str, want: usize, what: &str) -> Result<Vec<u8>, String> {
+    let b = hex_bytes(s)?;
+    if b.len() != want {
+        return Err(format!("{} is {} bytes, expected {}", what, b.len(), want));
+    }
+    Ok(b)
+}
+
+fn err_json(e: &str) -> String {
+    format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(e))
+}
 
 fn json_escape(s: &str) -> String {
     let mut o = String::with_capacity(s.len() + 8);
@@ -412,6 +461,338 @@ pub fn dispatch(op: i32, input: &str) -> String {
                 leaf.p2wpkh(), leaf.p2pkh(), leaf.p2tr(), children.join(",")
             )
         }
+        11 => {
+            // hash: every digest the rest of the app is built on, over one
+            // input, so a value printed elsewhere can be checked by hand.
+            let kv = parse_kv(input);
+            let enc = field(&kv, "enc").unwrap_or("hex");
+            let raw = field(&kv, "data").unwrap_or("");
+            let data = match enc {
+                // `parse_kv` splits on '|' and newlines and trims the value, so
+                // text carrying either cannot be passed; hex always can.
+                "text" => raw.as_bytes().to_vec(),
+                "hex" => match hex_bytes(raw) { Ok(b) => b, Err(e) => return err_json(&e) },
+                other => return err_json(&format!("enc is '{}'; it must be hex or text", other)),
+            };
+            let mut out = format!(
+                "{{\"ok\":true,\"enc\":\"{}\",\"bytes\":{},\"sha256\":\"{}\",\"sha256d\":\"{}\",\"sha512\":\"{}\",\"ripemd160\":\"{}\",\"hash160\":\"{}\"",
+                json_escape(enc), data.len(),
+                hashes::to_hex(&hashes::sha256(&data)),
+                hashes::to_hex(&hashes::sha256d(&data)),
+                hashes::to_hex(&hashes::sha512(&data)),
+                hashes::to_hex(&hashes::ripemd160(&data)),
+                hashes::to_hex(&hashes::hash160(&data)));
+            if let Some(k) = field(&kv, "key") {
+                // The key is hex whatever `enc` says: a MAC key is bytes, and
+                // reading it as text would make half the test vectors
+                // unreachable.
+                let key = match hex_bytes(k) { Ok(b) => b, Err(e) => return err_json(&format!("key: {}", e)) };
+                out.push_str(&format!(
+                    ",\"hmac_sha256\":\"{}\",\"hmac_sha512\":\"{}\",\"key_bytes\":{}",
+                    hashes::to_hex(&hashes::hmac_sha256(&key, &data)),
+                    hashes::to_hex(&hashes::hmac_sha512(&key, &data)),
+                    key.len()));
+            }
+            out.push('}');
+            out
+        }
+        12 => {
+            // codec: the encodings themselves, in both directions, so a
+            // checksum failure can be seen rather than inferred from an
+            // address that "does not work".
+            let kv = parse_kv(input);
+            let dir = field(&kv, "op").unwrap_or("decode");
+            let kind = field(&kv, "kind").unwrap_or("hex");
+            let data = field(&kv, "data").unwrap_or("");
+            let head = format!("\"ok\":true,\"op\":\"{}\",\"kind\":\"{}\"", json_escape(dir), json_escape(kind));
+            match (dir, kind) {
+                ("encode", "hex") => match hex_bytes(data) {
+                    Ok(b) => format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"checksum\":false}}",
+                        head, hashes::to_hex(&b), hashes::to_hex(&b)),
+                    Err(e) => err_json(&e),
+                },
+                ("encode", "base58") => match hex_bytes(data) {
+                    Ok(b) => format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"checksum\":false}}",
+                        head, json_escape(&codec::base58_encode(&b)), hashes::to_hex(&b)),
+                    Err(e) => err_json(&e),
+                },
+                ("encode", "base58check") => {
+                    let payload = match hex_bytes(data) { Ok(b) => b, Err(e) => return err_json(&e) };
+                    let version = match field(&kv, "version").and_then(parse_u64) {
+                        Some(v) if v <= 255 => v as u8,
+                        Some(v) => return err_json(&format!("version {} does not fit in one byte", v)),
+                        None => return err_json("base58check needs a version byte: version="),
+                    };
+                    let mut full = vec![version];
+                    full.extend_from_slice(&payload);
+                    format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"version\":{},\"checksum\":true}}",
+                        head, json_escape(&codec::base58check_encode(&full)),
+                        hashes::to_hex(&payload), version)
+                }
+                ("encode", "bech32") | ("encode", "bech32m") => {
+                    let program = match hex_bytes(data) { Ok(b) => b, Err(e) => return err_json(&e) };
+                    let hrp = field(&kv, "hrp").unwrap_or("bc");
+                    let witver = match field(&kv, "witver").and_then(parse_u64) {
+                        Some(v) => v,
+                        None => if kind == "bech32" { 0 } else { 1 },
+                    };
+                    // Every refusal below is a rule of BIP-173 or BIP-350, in
+                    // the words those documents use; `bech32_encode` answers an
+                    // empty string for all of them, which says nothing.
+                    if witver > 16 {
+                        return err_json("witness version above 16");
+                    }
+                    if program.len() < 2 || program.len() > 40 {
+                        return err_json("witness program length out of range");
+                    }
+                    if witver == 0 && program.len() != 20 && program.len() != 32 {
+                        return err_json("v0 witness program must be 20 or 32 bytes");
+                    }
+                    let want = if witver == 0 { "bech32" } else { "bech32m" };
+                    if want != kind {
+                        return err_json(&format!("witness v{} must use {}", witver, want));
+                    }
+                    let s = codec::bech32_encode(hrp, witver as u8, &program);
+                    if s.is_empty() {
+                        return err_json("human-readable part is out of range");
+                    }
+                    format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"hrp\":\"{}\",\"witver\":{},\"checksum\":true}}",
+                        head, json_escape(&s), hashes::to_hex(&program), json_escape(hrp), witver)
+                }
+                ("decode", "hex") => match hex_bytes(data) {
+                    Ok(b) => format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"bytes\":{},\"checksum\":false}}",
+                        head, hashes::to_hex(&b), hashes::to_hex(&b), b.len()),
+                    Err(e) => err_json(&e),
+                },
+                ("decode", "base58") => match codec::base58_decode(data.trim()) {
+                    Some(b) => format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"bytes\":{},\"checksum\":false}}",
+                        head, hashes::to_hex(&b), hashes::to_hex(&b), b.len()),
+                    None => err_json("not valid base58"),
+                },
+                ("decode", "base58check") => match codec::base58check_decode(data.trim()) {
+                    Ok(b) if !b.is_empty() => format!(
+                        "{{{},\"result\":\"{}\",\"payload\":\"{}\",\"version\":{},\"bytes\":{},\"checksum\":true}}",
+                        head, hashes::to_hex(&b[1..]), hashes::to_hex(&b[1..]), b[0], b.len() - 1),
+                    // A failed decode of a checksummed string still answers
+                    // `checksum`, so the screen can read that field whatever
+                    // the outcome was.
+                    Ok(_) => format!("{{\"ok\":false,\"checksum\":false,\"error\":\"{}\"}}",
+                        json_escape("too short for base58check")),
+                    Err(e) => format!("{{\"ok\":false,\"checksum\":false,\"error\":\"{}\"}}",
+                        json_escape(&e)),
+                },
+                ("decode", "bech32") | ("decode", "bech32m") => match codec::bech32_decode(data.trim()) {
+                    Ok(a) => {
+                        // `bech32_decode` already holds v0 to bech32 and v1-16
+                        // to bech32m, so the encoding follows from the version.
+                        let encoding = if a.witver == 0 { "bech32" } else { "bech32m" };
+                        if encoding != kind {
+                            return err_json(&format!("witness v{} must use {}", a.witver, encoding));
+                        }
+                        format!("{{{},\"result\":\"{}\",\"payload\":\"{}\",\"hrp\":\"{}\",\"witver\":{},\"encoding\":\"{}\",\"bytes\":{},\"checksum\":true}}",
+                            head, hashes::to_hex(&a.program), hashes::to_hex(&a.program),
+                            json_escape(&a.hrp), a.witver, encoding, a.program.len())
+                    }
+                    Err(e) => format!("{{\"ok\":false,\"checksum\":false,\"error\":\"{}\"}}", json_escape(&e)),
+                },
+                ("encode", k) | ("decode", k) =>
+                    err_json(&format!("kind is '{}'; it must be base58, base58check, bech32, bech32m or hex", k)),
+                (d, _) => err_json(&format!("op is '{}'; it must be encode or decode", d)),
+            }
+        }
+        13 => {
+            // sec1: a point taken apart, with the rule a bad one breaks.
+            let kv = parse_kv(input);
+            let point = match (field(&kv, "key"), field(&kv, "x")) {
+                (Some(k), _) => match hex_bytes(k) {
+                    Ok(b) => k1::decode_explained(&b),
+                    Err(e) => Err(e),
+                },
+                (None, Some(x)) => {
+                    let parity = match field(&kv, "parity").and_then(parse_u64) {
+                        Some(0) | None => 0u8,
+                        Some(1) => 1,
+                        Some(v) => return err_json(&format!("parity is {}; it must be 0 (even y) or 1 (odd y)", v)),
+                    };
+                    match hex_exact(x, 32, "x") {
+                        Ok(b) => {
+                            let xv = u256::U256::from_be_slice(&b).unwrap_or(u256::ZERO);
+                            k1::lift_x_explained(&xv, parity == 1)
+                        }
+                        Err(e) => Err(e),
+                    }
+                }
+                (None, None) => Err("give key= a 33 or 65-byte SEC1 point, or x= with parity=".into()),
+            };
+            match point {
+                Ok(p) => format!(
+                    "{{\"ok\":true,\"x\":\"{}\",\"y\":\"{}\",\"compressed\":\"{}\",\"uncompressed\":\"{}\",\"on_curve\":{},\"parity\":{}}}",
+                    p.x.to_hex(), p.y.to_hex(),
+                    hashes::to_hex(&k1::encode_compressed(&p)),
+                    hashes::to_hex(&k1::encode_uncompressed(&p)),
+                    k1::on_curve(&p),
+                    if p.y.is_odd() { 1 } else { 0 }),
+                Err(e) => format!("{{\"ok\":false,\"on_curve\":false,\"error\":\"{}\"}}", json_escape(&e)),
+            }
+        }
+        14 => {
+            // schnorr_verify: BIP-340 verification only. Signing exists in
+            // `schnorr::sign` for the published vectors and is not an op; see
+            // the comment there.
+            let kv = parse_kv(input);
+            let enc = field(&kv, "enc").unwrap_or("hex");
+            let raw = field(&kv, "msg").unwrap_or("");
+            let msg = match enc {
+                "text" => raw.as_bytes().to_vec(),
+                "hex" => match hex_bytes(raw) { Ok(b) => b, Err(e) => return err_json(&format!("msg: {}", e)) },
+                other => return err_json(&format!("enc is '{}'; it must be hex or text", other)),
+            };
+            let pk = match hex_exact(field(&kv, "pk").unwrap_or(""), 32, "pk") {
+                Ok(b) => b, Err(e) => return err_json(&e),
+            };
+            let sig = match hex_exact(field(&kv, "sig").unwrap_or(""), 64, "sig") {
+                Ok(b) => b, Err(e) => return err_json(&e),
+            };
+            let mut pk32 = [0u8; 32];
+            pk32.copy_from_slice(&pk);
+            let mut sig64 = [0u8; 64];
+            sig64.copy_from_slice(&sig);
+            // A malformed input is `ok:false`; a well-formed signature that
+            // does not verify is `ok:true, valid:false` with the reason, since
+            // the verification itself ran and answered.
+            match schnorr::verify(&pk32, &msg, &sig64) {
+                Ok(()) => format!("{{\"ok\":true,\"valid\":true,\"pk\":\"{}\",\"bytes\":{}}}",
+                    hashes::to_hex(&pk32), msg.len()),
+                Err(e) => format!("{{\"ok\":true,\"valid\":false,\"reason\":\"{}\",\"pk\":\"{}\",\"bytes\":{}}}",
+                    json_escape(&e), hashes::to_hex(&pk32), msg.len()),
+            }
+        }
+        15 => {
+            // taproot: the tweak between an internal key and the output key,
+            // which is the step an address alone hides.
+            let kv = parse_kv(input);
+            let key = field(&kv, "key").unwrap_or("");
+            let bytes = match hex_bytes(key) { Ok(b) => b, Err(e) => return err_json(&e) };
+            let internal = match bytes.len() {
+                // x-only, as BIP-341 writes an internal key.
+                32 => {
+                    let x = u256::U256::from_be_slice(&bytes).unwrap_or(u256::ZERO);
+                    k1::lift_x_explained(&x, false)
+                }
+                33 | 65 => k1::decode_explained(&bytes),
+                n => Err(format!("an internal key is 32 bytes x-only or 33 bytes compressed, not {}", n)),
+            };
+            let internal = match internal { Ok(p) => p, Err(e) => return err_json(&e) };
+            let merkle = match field(&kv, "merkle").filter(|m| !m.is_empty()) {
+                Some(m) => match hex_exact(m, 32, "merkle") {
+                    Ok(b) => { let mut r = [0u8; 32]; r.copy_from_slice(&b); Some(r) }
+                    Err(e) => return err_json(&e),
+                },
+                None => None,
+            };
+            let testnet = matches!(field(&kv, "network"), Some("testnet") | Some("test"));
+            let hrp = if testnet { "tb" } else { "bc" };
+            match k1::taproot_tweak(&internal, merkle.as_ref()) {
+                Some(t) => {
+                    let out_x = t.output.x.to_be_bytes();
+                    format!(
+                        "{{\"ok\":true,\"internal\":\"{}\",\"tweak\":\"{}\",\"output\":\"{}\",\"parity\":{},\"address\":\"{}\",\"script\":\"{}\",\"merkle\":{},\"network\":\"{}\"}}",
+                        t.internal.x.to_hex(), t.tweak.to_hex(), hashes::to_hex(&out_x), t.parity,
+                        json_escape(&codec::bech32_encode(hrp, 1, &out_x)),
+                        format_args!("5120{}", hashes::to_hex(&out_x)),
+                        match &merkle { Some(m) => format!("\"{}\"", hashes::to_hex(m)), None => "null".into() },
+                        if testnet { "testnet" } else { "mainnet" })
+                }
+                // Only a tweak at or above the group order reaches this, which
+                // no key anyone can produce does.
+                None => err_json("the tweak is at or above the group order, so this key has no output key"),
+            }
+        }
+        16 => {
+            // script: a scriptPubKey read out. A decoder, not an interpreter.
+            let kv = parse_kv(input);
+            let raw = field(&kv, "script").unwrap_or("");
+            let bytes = match hex_bytes(raw) { Ok(b) => b, Err(e) => return err_json(&e) };
+            let testnet = matches!(field(&kv, "network"), Some("testnet") | Some("test"));
+            match script::decode(&bytes, testnet) {
+                Ok(d) => {
+                    let pushes: Vec<String> = d.pushes.iter().map(|p| format!("\"{}\"", p)).collect();
+                    format!(
+                        "{{\"ok\":true,\"type\":\"{}\",\"asm\":\"{}\",\"pushes\":[{}],\"address\":{},\"bytes\":{},\"ops\":{},\"network\":\"{}\"}}",
+                        d.kind.name(), json_escape(&d.asm), pushes.join(","),
+                        match &d.address {
+                            // null rather than a missing key: the shape of the
+                            // answer stays the same whatever the script is.
+                            Some(a) if !a.is_empty() => format!("\"{}\"", json_escape(a)),
+                            _ => "null".to_string(),
+                        },
+                        bytes.len(), d.ops.len(),
+                        if testnet { "testnet" } else { "mainnet" })
+                }
+                Err(e) => err_json(&e),
+            }
+        }
+        17 => {
+            // xpub_scan: a run of addresses from one xpub, with the same rows
+            // as CSV so the screen can hand them to a file without rebuilding
+            // them. Watch-only by construction: an xpub cannot sign.
+            let kv = parse_kv(input);
+            // `xpub=` is what docs/native-api.md names; `key=` is what ops 9
+            // and 10 take, so both are accepted rather than one of them being
+            // a silent empty string.
+            let key = field(&kv, "xpub").or_else(|| field(&kv, "key")).unwrap_or("");
+            let change = match field(&kv, "change").and_then(parse_u64) {
+                Some(0) | None => 0u32,
+                Some(1) => 1,
+                Some(v) => return err_json(&format!("change is {}; a BIP-32 account has chain 0 (receive) or 1 (change)", v)),
+            };
+            let from = match field(&kv, "from").and_then(parse_u64) {
+                Some(v) if v < 0x8000_0000 => v as u32,
+                Some(v) => return err_json(&format!("from is {}; index 2147483648 and above is a hardened step, which needs the private key", v)),
+                None => 0,
+            };
+            let count = field(&kv, "count").and_then(|s| s.parse::<u32>().ok())
+                .unwrap_or(20).clamp(1, MAX_SCAN);
+            // Never walk past the hardened boundary, whatever from and count add up to.
+            let count = count.min(0x8000_0000 - from);
+            let root = match k1::parse_extended(key) {
+                Ok(k1::ParsedKey::Public(p)) => p,
+                Ok(k1::ParsedKey::Private(_)) => return err_json(
+                    "That is an extended private key (xprv). Curve Lab will not take one: a private key on a phone is the habit this app is meant to argue against. Use the matching xpub."),
+                Err(e) => return err_json(&e),
+            };
+            let chain = match root.derive_child(change) {
+                Ok(c) => c,
+                Err(e) => return err_json(&e),
+            };
+            let mut rows: Vec<String> = Vec::with_capacity(count as usize);
+            let mut csv = String::from("index,path,pubkey,p2pkh,p2wpkh,p2tr\n");
+            for i in from..from.saturating_add(count) {
+                let path = format!("{}/{}", change, i);
+                match chain.derive_child(i) {
+                    Ok(c) => {
+                        let pubkey = k1::compressed_hex(&c.point);
+                        let (p2pkh, p2wpkh, p2tr) = (c.p2pkh(), c.p2wpkh(), c.p2tr());
+                        rows.push(format!(
+                            "{{\"index\":{},\"path\":\"{}\",\"pubkey\":\"{}\",\"p2pkh\":\"{}\",\"p2wpkh\":\"{}\",\"p2tr\":\"{}\"}}",
+                            i, path, pubkey, p2pkh, p2wpkh, p2tr));
+                        csv.push_str(&format!("{},{},{},{},{},{}\n", i, path, pubkey, p2pkh, p2wpkh, p2tr));
+                    }
+                    Err(e) => {
+                        // About one index in 2^127 has no child; the row says so
+                        // rather than the whole scan failing.
+                        rows.push(format!("{{\"index\":{},\"path\":\"{}\",\"error\":\"{}\"}}",
+                            i, path, json_escape(&e)));
+                        csv.push_str(&format!("{},{},,,,\n", i, path));
+                    }
+                }
+            }
+            format!(
+                "{{\"ok\":true,\"xpub\":\"{}\",\"network\":\"{}\",\"change\":{},\"from\":{},\"count\":{},\"max_scan\":{},\"rows\":[{}],\"csv\":\"{}\"}}",
+                json_escape(&root.serialize()),
+                if root.testnet { "testnet" } else { "mainnet" },
+                change, from, count, MAX_SCAN, rows.join(","), json_escape(&csv))
+        }
         _ => "{\"ok\":false,\"error\":\"unknown op\"}".to_string(),
     }
 }
@@ -513,6 +894,266 @@ mod tests {
         assert!(dispatch(-1, "").contains("unknown op"));
     }
 
+
+    /// The JSON surface of ops 11 to 17, against docs/native-api.md.
+    #[test]
+    fn new_op_shapes_match_the_contract() {
+        keys_present(&dispatch(11, "data=616263"),
+            &["ok", "enc", "bytes", "sha256", "sha256d", "sha512", "ripemd160", "hash160"]);
+        keys_present(&dispatch(11, "data=616263|key=4a656665"),
+            &["hmac_sha256", "hmac_sha512"]);
+        keys_present(&dispatch(12, "op=decode|kind=bech32|data=bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"),
+            &["ok", "op", "kind", "payload", "hrp", "witver", "checksum"]);
+        keys_present(&dispatch(12, "op=decode|kind=base58check|data=1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"),
+            &["ok", "payload", "version", "checksum"]);
+        keys_present(&dispatch(13, "key=0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
+            &["ok", "x", "y", "compressed", "uncompressed", "on_curve", "parity"]);
+        keys_present(&dispatch(14, "pk=dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659|msg=243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89|sig=6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a"),
+            &["ok", "valid"]);
+        keys_present(&dispatch(15, "key=0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798"),
+            &["ok", "internal", "tweak", "output", "parity", "address", "script"]);
+        keys_present(&dispatch(16, "script=76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac"),
+            &["ok", "asm", "type", "pushes", "address"]);
+        let xpub = "xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5";
+        keys_present(&dispatch(17, &format!("xpub={}|change=0|from=0|count=2", xpub)),
+            &["ok", "rows", "csv", "index", "path", "pubkey", "p2pkh", "p2wpkh", "p2tr"]);
+    }
+
+    /// Op 11 against the vectors the hash module is itself judged by, through
+    /// the JSON rather than through the Rust API.
+    #[test]
+    fn op_hash_matches_published_digests() {
+        let text = dispatch(11, "enc=text|data=abc");
+        let hexed = dispatch(11, "enc=hex|data=616263");
+        for out in [&text, &hexed] {
+            assert!(out.contains("\"sha256\":\"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad\""), "{}", out);
+            assert!(out.contains("\"ripemd160\":\"8eb208f7e05d987a9b044a8e98c6b087f15a0bfc\""), "{}", out);
+        }
+        assert!(text.contains("\"bytes\":3"), "{}", text);
+        // RFC 4231 case 2, with the key as hex and the message as text.
+        let mac = dispatch(11, "enc=text|data=what do ya want for nothing?|key=4a656665");
+        assert!(mac.contains("\"hmac_sha256\":\"5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843\""), "{}", mac);
+        // Without a key there is no MAC at all, rather than a MAC under an
+        // empty key the caller did not ask for.
+        assert!(!hexed.contains("hmac_"), "{}", hexed);
+        // Malformed input comes back as an error, not as a digest of nothing.
+        for bad in ["data=xyz", "data=abc", "data=0x61", "enc=rot13|data=61", "data=61|key=zz"] {
+            assert!(dispatch(11, bad).contains("\"ok\":false"), "{} was accepted", bad);
+        }
+    }
+
+    #[test]
+    fn op_codec_round_trips_and_refuses() {
+        // Encode and decode are inverses for every kind that has a payload.
+        let payload = "751e76e8199196d454941c45d1b3a323f1433bd6";
+        for (kind, extra) in [("base58", ""), ("base58check", "|version=0"), ("bech32", "|witver=0|hrp=bc")] {
+            let enc = dispatch(12, &format!("op=encode|kind={}|data={}{}", kind, payload, extra));
+            assert!(enc.contains("\"ok\":true"), "{} encode: {}", kind, enc);
+            let s = enc.split("\"result\":\"").nth(1).unwrap().split('"').next().unwrap().to_string();
+            let dec = dispatch(12, &format!("op=decode|kind={}|data={}", kind, s));
+            assert!(dec.contains(&format!("\"payload\":\"{}\"", payload)),
+                "{} did not round-trip: {} -> {}", kind, s, dec);
+        }
+        // BIP-173's own address, and BIP-350's rule that v1 is bech32m.
+        let a = dispatch(12, "op=encode|kind=bech32|witver=0|hrp=bc|data=751e76e8199196d454941c45d1b3a323f1433bd6");
+        assert!(a.contains("bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"), "{}", a);
+        assert!(dispatch(12, "op=encode|kind=bech32|witver=1|data=751e76e8199196d454941c45d1b3a323f1433bd6")
+            .contains("must use bech32m"));
+        assert!(dispatch(12, "op=encode|kind=bech32m|witver=0|data=751e76e8199196d454941c45d1b3a323f1433bd6")
+            .contains("must use bech32"));
+        // A one-character change to a checksummed string is caught, and the
+        // reason is the specification's.
+        let bad = dispatch(12, "op=decode|kind=bech32|data=bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t5");
+        assert!(bad.contains("checksum mismatch"), "{}", bad);
+        assert!(bad.contains("\"ok\":false"), "{}", bad);
+        let bad58 = dispatch(12, "op=decode|kind=base58check|data=1A1zP1eP5QGefi2DMPTfTL5SLmv7Divfna");
+        assert!(bad58.contains("checksum"), "{}", bad58);
+        // Every refusal the encoder owes a reason for.
+        for (input, expect) in [
+            ("op=encode|kind=base58check|data=00", "version"),
+            ("op=encode|kind=base58check|data=00|version=256", "one byte"),
+            ("op=encode|kind=bech32|witver=17|data=0000", "above 16"),
+            ("op=encode|kind=bech32|witver=0|data=00", "length out of range"),
+            ("op=encode|kind=bech32|witver=0|data=000102", "20 or 32 bytes"),
+            ("op=sideways|kind=hex|data=00", "encode or decode"),
+            ("op=decode|kind=rot13|data=00", "base58, base58check"),
+        ] {
+            let out = dispatch(12, input);
+            assert!(out.contains("\"ok\":false") && out.contains(expect),
+                "{} gave {}", input, out);
+        }
+    }
+
+    #[test]
+    fn op_sec1_names_the_rule_a_bad_point_breaks() {
+        let g = dispatch(13, "key=0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798");
+        assert!(g.contains("\"y\":\"483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8\""), "{}", g);
+        assert!(g.contains("\"on_curve\":true") && g.contains("\"parity\":0"), "{}", g);
+        // The same point uncompressed, and from x with a parity.
+        let u = dispatch(13, "key=0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8");
+        assert!(u.contains("\"compressed\":\"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798\""), "{}", u);
+        let x = dispatch(13, "x=79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798|parity=0");
+        assert!(x.contains("\"y\":\"483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8\""), "{}", x);
+        let odd = dispatch(13, "x=79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798|parity=1");
+        assert!(odd.contains("\"parity\":1"), "{}", odd);
+        // Each refusal has its own reason, not one shared "bad key".
+        let cases: [(&str, &str); 6] = [
+            // x = p exactly: a field element it is not.
+            ("key=02fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc2f", "field prime"),
+            // x = 7, which has no square root of x^3 + 7 on this curve.
+            ("key=020000000000000000000000000000000000000000000000000000000000000007", "no point on the curve"),
+            // A y that does not satisfy the equation.
+            ("key=0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b9", "not on the curve"),
+            ("key=0579be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798", "02"),
+            ("key=0379be667e", "33 bytes"),
+            ("x=79be667e|parity=0", "32"),
+        ];
+        for (input, expect) in cases {
+            let out = dispatch(13, input);
+            assert!(out.contains("\"ok\":false"), "{} was accepted: {}", input, out);
+            assert!(out.contains(expect), "{} gave {}", input, out);
+        }
+        // Two refusals must not share a reason where the rules differ.
+        let a = dispatch(13, "key=02fffffffffffffffffffffffffffffffffffffffffffffffffffffffffffffc2f");
+        let b = dispatch(13, "key=020000000000000000000000000000000000000000000000000000000000000007");
+        assert_ne!(a, b);
+        assert!(dispatch(13, "").contains("\"ok\":false"));
+        assert!(dispatch(13, "x=79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798|parity=2")
+            .contains("\"ok\":false"));
+    }
+
+    /// Op 14 through the JSON, including the shape the screen depends on: a
+    /// signature that does not verify is `ok:true, valid:false` with a reason,
+    /// not an error.
+    #[test]
+    fn op_schnorr_verifies_and_explains() {
+        let pk = "dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659";
+        let msg = "243f6a8885a308d313198a2e03707344a4093822299f31d0082efa98ec4e6c89";
+        let sig = "6896bd60eeae296db48a229ff71dfe071bde413e6d43f917dc8dcf8c78de33418906d11ac976abccb20b091292bff4ea897efcb639ea871cfa95f6de339e4b0a";
+        let good = dispatch(14, &format!("pk={}|msg={}|sig={}", pk, msg, sig));
+        assert!(good.contains("\"valid\":true"), "{}", good);
+        assert!(!good.contains("reason"), "{}", good);
+
+        // BIP-340 vector 6, whose signature has an odd-y R.
+        let bad = dispatch(14, &format!("pk={}|msg={}|sig=fff97bd5755eeea420453a14355235d382f6472f8568a18b2f057a14602975563cc27944640ac607cd107ae10923d9ef7a73c643e166be5ebeafa34b1ac553e2", pk, msg));
+        assert!(bad.contains("\"ok\":true") && bad.contains("\"valid\":false"), "{}", bad);
+        assert!(bad.contains("has_even_y(R) is false"), "{}", bad);
+
+        // A message given as text hashes as those bytes.
+        let text = dispatch(14, "enc=text|msg=hello|pk=dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659|sig=00");
+        assert!(text.contains("\"ok\":false"), "{}", text);
+
+        // Wrong lengths are input errors, not invalid signatures: the app
+        // should say "that is not a signature", not "that signature is bad".
+        for bad in ["", "pk=00|msg=00|sig=00", &format!("pk={}|msg={}|sig=", pk, msg),
+                    &format!("pk=00|msg={}|sig={}", msg, sig),
+                    &format!("pk={}|msg=0|sig={}", pk, sig)] {
+            let out = dispatch(14, bad);
+            assert!(out.contains("\"ok\":false"), "{:?} gave {}", bad, out);
+        }
+        // An empty message is a message: BIP-340 allows it.
+        let v15 = dispatch(14, "pk=778caa53b4393ac467774d09497a87224bf9fab6f6e68b23086497324d6fd117|msg=|sig=71535db165ecd9fbbc046e5ffaea61186bb6ad436732fccc25291a55895464cf6069ce26bf03466228f19a3a62db8a649f2d560fac652827d1af0574e427ab63");
+        assert!(v15.contains("\"valid\":true"), "{}", v15);
+    }
+
+    #[test]
+    fn op_taproot_tweaks_the_internal_key() {
+        // BIP-341's first scriptPubKey vector, by x-only key and by compressed.
+        let x = "d6889cb081036e0faefa3a35157ad71086b123b2b144b649798b494c300a961d";
+        let out = dispatch(15, &format!("key={}", x));
+        assert!(out.contains("\"tweak\":\"b86e7be8f39bab32a6f2c0443abbc210f0edac0e2c53d501b36b64437d9c6c70\""), "{}", out);
+        assert!(out.contains("\"output\":\"53a1f6e454df1aa2776a2814a721372d6258050de330b3c6d10ee8f4e0dda343\""), "{}", out);
+        assert!(out.contains("\"parity\":1"), "{}", out);
+        assert!(out.contains("bc1p2wsldez5mud2yam29q22wgfh9439spgduvct83k3pm50fcxa5dps59h4z5"), "{}", out);
+        assert!(out.contains("\"script\":\"512053a1f6e454df1aa2776a2814a721372d6258050de330b3c6d10ee8f4e0dda343\""), "{}", out);
+        // A compressed key with the same x gives the same output key, since
+        // only x goes into the tweak.
+        let c = dispatch(15, &format!("key=02{}", x));
+        assert!(c.contains("\"output\":\"53a1f6e454df1aa2776a2814a721372d6258050de330b3c6d10ee8f4e0dda343\""), "{}", c);
+        let c3 = dispatch(15, &format!("key=03{}", x));
+        assert!(c3.contains("\"output\":\"53a1f6e454df1aa2776a2814a721372d6258050de330b3c6d10ee8f4e0dda343\""), "{}", c3);
+        // The second vector, which has a merkle root.
+        let m = dispatch(15, "key=187791b6f712a8ea41c8ecdd0ee77fab3e85263b37e1ec18a3651926b3a6cf27|merkle=5b75adecf53548f3ec6ad7d78383bf84cc57b55a3127c72b9a2481752dd88b21");
+        assert!(m.contains("\"output\":\"147c9c57132f6e7ecddba9800bb0c4449251c92a1e60371ee77557b6620f3ea3\""), "{}", m);
+        assert!(m.contains("bc1pz37fc4cn9ah8anwm4xqqhvxygjf9rjf2resrw8h8w4tmvcs0863sa2e586"), "{}", m);
+        // A merkle root changes the output key, which is the whole point of it.
+        assert!(!m.contains("\"output\":\"53a1f6e454df"));
+        // Testnet changes the address and nothing else.
+        let t = dispatch(15, &format!("key={}|network=testnet", x));
+        assert!(t.contains("\"address\":\"tb1p") && t.contains("\"output\":\"53a1f6e454df"), "{}", t);
+        for bad in ["", "key=", "key=zz", "key=0279be667e", &format!("key={}|merkle=00", x)] {
+            assert!(dispatch(15, bad).contains("\"ok\":false"), "{:?} was accepted", bad);
+        }
+    }
+
+    #[test]
+    fn op_script_classifies_and_refuses_truncation() {
+        let cases: [(&str, &str, &str); 6] = [
+            ("76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac", "p2pkh", "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa"),
+            ("a91474f209f6ea907e2ea48f74fae05782ae8a66525787", "p2sh", "3C"),
+            ("0014751e76e8199196d454941c45d1b3a323f1433bd6", "p2wpkh", "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4"),
+            ("00201863143c14c5166804bd19203356da136c985678cd4d27a1b8c6329604903262", "p2wsh", "bc1q"),
+            ("5120a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c", "p2tr", "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"),
+            ("6a0b68656c6c6f20776f726c64", "op_return", "null"),
+        ];
+        for (hexs, kind, addr) in cases {
+            let out = dispatch(16, &format!("script={}", hexs));
+            assert!(out.contains(&format!("\"type\":\"{}\"", kind)), "{} -> {}", hexs, out);
+            assert!(out.contains(addr), "{} -> {}", hexs, out);
+        }
+        // P2PK is a type without an address: a bare key output is not one.
+        let p2pk = dispatch(16, "script=4104678afdb0fe5548271967f1a67130b7105cd6a828e03909a67962e0ea1f61deb649f6bc3f4cef38c4f35504e51ec112de5c384df7ba0b8d578a4c702b6bf11d5fac");
+        assert!(p2pk.contains("\"type\":\"p2pk\"") && p2pk.contains("\"address\":null"), "{}", p2pk);
+        // A truncated push is a parse error with a reason, never a panic.
+        for bad in ["script=76a914", "script=4c", "script=4effffffff", "script=0014dead", "script=zz"] {
+            let out = dispatch(16, bad);
+            assert!(out.contains("\"ok\":false"), "{} gave {}", bad, out);
+        }
+        // The asm names opcodes rather than printing bytes.
+        let asm = dispatch(16, "script=76a91462e907b15cbf27d5425399ebf6f0fb50ebb88f1888ac");
+        assert!(asm.contains("OP_DUP OP_HASH160") && asm.contains("OP_EQUALVERIFY OP_CHECKSIG"), "{}", asm);
+    }
+
+    #[test]
+    fn op_xpub_scan_is_bounded_and_matches_op_10() {
+        let xpub = "xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5";
+        let out = dispatch(17, &format!("xpub={}|change=0|from=0|count=3", xpub));
+        assert!(out.contains("\"ok\":true"), "{}", out);
+        assert_eq!(out.matches("\"index\":").count(), 3, "{}", out);
+        assert!(out.contains("\"path\":\"0/0\"") && out.contains("\"path\":\"0/2\""), "{}", out);
+        // The CSV carries the same rows, with a header, ready to be exported.
+        let csv = out.split("\"csv\":\"").nth(1).unwrap().split('"').next().unwrap();
+        assert!(csv.starts_with("index,path,pubkey,p2pkh,p2wpkh,p2tr"), "{}", csv);
+        assert_eq!(csv.matches("\\n").count(), 4, "header plus three rows: {}", csv);
+
+        // Row n of the scan is child n of the chain, which op 10 derives the
+        // long way round: the two must not disagree.
+        let ten = dispatch(10, &format!("key={}|path=0|count=3", xpub));
+        for i in 0..3 {
+            let want = ten.split(&format!("\"index\":{},\"pubkey\":\"", i)).nth(1)
+                .unwrap().split('"').next().unwrap();
+            assert!(out.contains(want), "index {}: op 17 lacks op 10's key {}", i, want);
+        }
+
+        // count is clamped to MAX_SCAN, whatever is asked for.
+        let big = dispatch(17, &format!("xpub={}|count=100000", xpub));
+        assert_eq!(big.matches("\"index\":").count(), MAX_SCAN as usize, "{}", big);
+        // The chain is 0 or 1; anything else is a refusal with a reason.
+        assert!(dispatch(17, &format!("xpub={}|change=2", xpub)).contains("\"ok\":false"));
+        // Hardened indices need the private key, so the scan stops at the
+        // boundary rather than wrapping into one.
+        assert!(dispatch(17, &format!("xpub={}|from=2147483648", xpub)).contains("\"ok\":false"));
+        let edge = dispatch(17, &format!("xpub={}|from=2147483645|count=100", xpub));
+        assert!(edge.contains("\"ok\":true"), "{}", edge);
+        assert_eq!(edge.matches("\"index\":").count(), 3, "{}", edge);
+        // An xprv is refused here as it is everywhere else.
+        let xprv = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+        assert!(dispatch(17, &format!("xpub={}", xprv)).contains("\"ok\":false"));
+        // `key=` is accepted as well, since ops 9 and 10 take it.
+        assert!(dispatch(17, &format!("key={}|count=1", xpub)).contains("\"ok\":true"));
+        assert!(dispatch(17, "").contains("\"ok\":false"));
+    }
+
     /// Every op must answer, never panic and never run away, whatever it is
     /// handed. `cl_call` catches a panic, but only an error string reaches the
     /// screen when it does, so the dispatch itself has to stay total.
@@ -525,9 +1166,15 @@ mod tests {
             "bits=-1", "kind=nonsense|bits=12", "k=18446744073709551615",
             "job=0|budget=0", "job=1|budget=4294967295", "samples=0",
             "count=4294967295", "key=\u{00e9}\u{00e9}\u{00e9}", "\u{0000}",
+            // Multi-byte characters where hex is expected. A reason that
+            // quoted the offending pair by slicing the string would land
+            // inside one of these and panic.
+            "data=a\u{20ac}", "data=\u{20ac}\u{20ac}", "script=\u{4e2d}\u{6587}",
+            "key=\u{20ac}0", "x=\u{20ac}0|parity=0", "sig=\u{1f600}",
+            "msg=\u{20ac}|pk=\u{20ac}|sig=\u{20ac}", "merkle=\u{20ac}\u{20ac}",
             "1A1zP1eP5QGefi2DMPTfTL5SLmv7DivfNa", "bc1qqqqqq", "0x", "-",
         ];
-        for op in -2..12i32 {
+        for op in -2..19i32 {
             for input in junk.iter() {
                 let out = dispatch(op, input);
                 assert!(out.starts_with('{') && out.ends_with('}'),
@@ -535,7 +1182,7 @@ mod tests {
             }
         }
         // Long inputs are refused by length rather than processed.
-        for op in 0..12i32 {
+        for op in 0..19i32 {
             let long = "1".repeat(MAX_INPUT + 1);
             assert!(dispatch(op, &long).contains("the limit is"), "op {}", op);
         }
@@ -543,6 +1190,50 @@ mod tests {
         let path = (0..200).map(|i| (i % 7).to_string()).collect::<Vec<_>>().join("/");
         let out = dispatch(10, &format!("path={}", path));
         assert!(out.starts_with('{'), "{}", out);
+    }
+
+    /// The same question asked of the decoding ops with pseudo-random input
+    /// rather than a hand-written list: the fixed list only covers the junk
+    /// someone thought of. The seed is fixed, so a failure reproduces.
+    #[test]
+    fn decoding_ops_answer_whatever_they_are_handed() {
+        let mut x: u64 = 0x9e3779b97f4a7c15;
+        let mut next = move || {
+            x ^= x << 13;
+            x ^= x >> 7;
+            x ^= x << 17;
+            x
+        };
+        let keys = ["data", "key", "x", "parity", "enc", "op", "kind", "hrp", "witver",
+                    "version", "msg", "pk", "sig", "merkle", "script", "xpub", "change",
+                    "from", "count", "network", ""];
+        // Multi-byte characters are in the alphabet on purpose: a decoder that
+        // reports an error by slicing the input string panics on them, and
+        // nothing above this layer can tell that apart from a real crash.
+        let alphabet: Vec<char> = "0123456789abcdefABCDEFxzq+/=-' \u{20ac}\u{00e9}\u{4e2d}\u{1f600}".chars().collect();
+        for _ in 0..3000 {
+            let fields = (next() % 4) + 1;
+            let mut input = String::new();
+            for f in 0..fields {
+                if f > 0 { input.push('|'); }
+                input.push_str(keys[(next() as usize) % keys.len()]);
+                input.push('=');
+                let len = (next() % 70) as usize;
+                for _ in 0..len {
+                    input.push(alphabet[(next() as usize) % alphabet.len()]);
+                }
+            }
+            // Ops 11 to 17 only: 4, 5 and 7 create jobs, and a sweep over them
+            // would be a memory test rather than a parser test.
+            for op in 11..=17i32 {
+                let out = dispatch(op, &input);
+                assert!(out.starts_with('{') && out.ends_with('}'),
+                    "op {} on {:?} gave {}", op, input, out);
+                // An answer is either ok or carries a reason; never neither.
+                assert!(out.contains("\"ok\":true") || out.contains("\"error\":"),
+                    "op {} on {:?} gave {}", op, input, out);
+            }
+        }
     }
 
     #[test]

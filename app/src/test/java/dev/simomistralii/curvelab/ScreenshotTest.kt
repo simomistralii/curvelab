@@ -115,6 +115,16 @@ class ScreenshotTest {
                 8 -> """{"ok":true,"engine":"secp256k1-rust"}"""
                 9 -> """{"ok":true,"network":"mainnet","depth":2,"child":2147483648,"fingerprint":"3442193e","chain":"873dff81c02f525623fd1fe5167eac3a55a049de3d314bb42ee227ffed37d508","pubkey":"03a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd","p2wpkh":"bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3","p2pkh":"1JQheacLPdM5ySCkrZkV66G2ApAXe1mqLj","p2tr":"bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0"}"""
                 10 -> """{"ok":true,"path":"0","xpub":"xpub6ASuArnXKPbfEwhqN6e3mwBcDTgzisQN1wXN9BJcM47sSikHjJf3UFHKkNAWbWMiGj7Wf5uMash7SyYq527Hqck2AxYysAA7xmALppuCkwQ","depth":3,"pubkey":"02f8b6c1d1f4e2a4f0b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c","p2wpkh":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq","p2pkh":"1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2","p2tr":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr","children":[{"index":0,"pubkey":"02aa","p2wpkh":"bc1qchild0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"index":1,"pubkey":"02bb","p2wpkh":"bc1qchild1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"index":2,"pubkey":"02cc","p2wpkh":"bc1qchild2cccccccccccccccccccccccccccccccccc"}]}"""
+                // The lab tools. Nothing calls these at first composition --
+                // each waits for its button -- but a canned answer is here so a
+                // later test can press one without the screen reading a refusal.
+                11 -> """{"ok":true,"enc":"text","bytes":3,"sha256":"ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad","sha256d":"4f8b42c22dd3729b519ba6f68d2da7cc5b2d606d05daed5ad5128cc03e6c6358","sha512":"ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f","ripemd160":"8eb208f7e05d987a9b044a8e98c6b087f15a0bfc","hash160":"bb1be98c142444d7a56aa3981c3942a4c9c24463"}"""
+                12 -> """{"ok":true,"op":"decode","kind":"base58check","result":"751e76e8199196d454941c45d1b3a323f1433bd6","payload":"751e76e8199196d454941c45d1b3a323f1433bd6","version":0,"bytes":20,"checksum":true}"""
+                13 -> """{"ok":true,"x":"79be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","y":"483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8","compressed":"0279be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798","uncompressed":"0479be667ef9dcbbac55a06295ce870b07029bfcdb2dce28d959f2815b16f81798483ada7726a3c4655da4fbfc0e1108a8fd17b448a68554199c47d08ffb10d4b8","on_curve":true,"parity":0}"""
+                14 -> """{"ok":true,"valid":true,"pk":"dff1d77f2a671c5f36183726db2341be58feae1da2deced843240f7b502ba659","bytes":32}"""
+                15 -> """{"ok":true,"internal":"cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115","tweak":"2ca01ed85cf6b6526f73d39a1111cd80333bfdc00ce98992859848a90a6f0258","output":"a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c","parity":1,"address":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr","script":"5120a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c","merkle":null,"network":"mainnet"}"""
+                16 -> """{"ok":true,"type":"p2wpkh","asm":"OP_0 OP_PUSHBYTES_20 751e76e8199196d454941c45d1b3a323f1433bd6","pushes":["751e76e8199196d454941c45d1b3a323f1433bd6"],"address":"bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4","bytes":22,"ops":2,"network":"mainnet"}"""
+                17 -> """{"ok":true,"xpub":"xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5","network":"mainnet","change":0,"from":0,"count":2,"max_scan":100,"rows":[{"index":0,"path":"0/0","pubkey":"024ac2b23769fb433a321cb602853dd3597c95d0ede67976045353372054a40e13","p2pkh":"1r1msgrPfqCMRAhg23cPBD9ZXH1UQ6jec","p2wpkh":"bc1qp9zsw2gt4l6vr0y6man2vcqcr4egsyv6qrjvah","p2tr":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"}],"csv":"index,path,pubkey,p2pkh,p2wpkh,p2tr\n"}"""
                 else -> """{"ok":false,"error":"not rendered"}"""
             }
         }
@@ -177,4 +187,18 @@ class ScreenshotTest {
         InspectorScreen(AppModel(ApplicationProvider.getApplicationContext()),
             initialAddress = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
     }
+
+    // The lab tools. Each is drawn as it opens, before its button is pressed:
+    // what this proves is that the screen composes and lays out, which is the
+    // only check of the Android side that runs anything.
+    private fun ctx() = AppModel(ApplicationProvider.getApplicationContext())
+
+    @Test fun hash() = shoot("13-hash") { HashScreen(ctx()) }
+    @Test fun codec() = shoot("14-codec") { CodecScreen(ctx()) }
+    @Test fun point() = shoot("15-point") { PointScreen(ctx()) }
+    @Test fun schnorr() = shoot("16-schnorr") { SchnorrScreen(ctx()) }
+    @Test fun taproot() = shoot("17-taproot") { TaprootScreen(ctx()) }
+    @Test fun script() = shoot("18-script") { ScriptScreen(ctx()) }
+    @Test fun xpubScan() = shoot("19-xpub-scan") { XpubScanScreen(ctx()) }
+    @Test fun scriptArabic() = shoot("20-script-ar", dev.simomistralii.curvelab.ui.Lang.AR) { ScriptScreen(ctx()) }
 }

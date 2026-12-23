@@ -260,6 +260,69 @@ pub fn decode(bytes: &[u8]) -> Result<Affine, String> {
     }
 }
 
+/// `decode` with the reason spelled out. `decode` answers one of a handful of
+/// short strings because ops 9 and 10 only need to know that a key is bad; op
+/// 13 exists to say *why*, so each refusal here names the rule it broke in the
+/// words SEC 1 and BIP-340 use. The arithmetic is the same.
+pub fn decode_explained(bytes: &[u8]) -> Result<Affine, String> {
+    let fp = u256::p();
+    match bytes.len() {
+        33 => {
+            if bytes[0] != 0x02 && bytes[0] != 0x03 {
+                return Err(format!(
+                    "prefix 0x{:02x}: a 33-byte point is compressed and starts with 02 (even y) or 03 (odd y)",
+                    bytes[0]));
+            }
+            let x = U256::from_be_slice(&bytes[1..]).ok_or("x is not 32 bytes")?;
+            if !x.lt(&fp) {
+                return Err("x is not a field element: it is at or above the field prime p".into());
+            }
+            let rhs = u256::fadd(&u256::fmul(&u256::fmul(&x, &x), &x), &U256::from_u64(7));
+            let mut y = u256::fsqrt(&rhs)
+                .ok_or("no point on the curve has this x: x^3 + 7 is not a square mod p")?;
+            if y.is_zero() {
+                return Err("no point on the curve has this x: x^3 + 7 is not a square mod p".into());
+            }
+            if y.is_odd() != (bytes[0] == 0x03) { y = u256::fsub(&fp, &y); }
+            Ok(Affine::new(x, y))
+        }
+        65 => {
+            if bytes[0] != 0x04 {
+                return Err(format!(
+                    "prefix 0x{:02x}: a 65-byte point is uncompressed and starts with 04",
+                    bytes[0]));
+            }
+            let x = U256::from_be_slice(&bytes[1..33]).ok_or("x is not 32 bytes")?;
+            let y = U256::from_be_slice(&bytes[33..]).ok_or("y is not 32 bytes")?;
+            if !x.lt(&fp) {
+                return Err("x is not a field element: it is at or above the field prime p".into());
+            }
+            if !y.lt(&fp) {
+                return Err("y is not a field element: it is at or above the field prime p".into());
+            }
+            let p = Affine::new(x, y);
+            if !on_curve(&p) {
+                return Err("the point is not on the curve: y^2 does not equal x^3 + 7 mod p".into());
+            }
+            Ok(p)
+        }
+        n => Err(format!(
+            "a SEC1 point is 33 bytes compressed or 65 uncompressed, not {}", n)),
+    }
+}
+
+/// The even-y point with this x, with the reason when there is none. This is
+/// `lift_x` with BIP-340's own wording, for op 13's `x=`/`parity=` form.
+pub fn lift_x_explained(x: &U256, odd: bool) -> Result<Affine, String> {
+    if !x.lt(&u256::p()) {
+        return Err("x is not a field element: it is at or above the field prime p".into());
+    }
+    let mut p = lift_x(x)
+        .ok_or("no point on the curve has this x: x^3 + 7 is not a square mod p")?;
+    if odd { p = Affine::new(p.x, u256::fsub(&u256::p(), &p.y)); }
+    Ok(p)
+}
+
 pub fn hash160_compressed(p: &Affine) -> [u8; 20] { hash160(&encode_compressed(p)) }
 
 /// Bitcoin address from a public key: Base58Check for legacy, Bech32 for segwit.
@@ -301,14 +364,36 @@ pub fn lift_x(x: &U256) -> Option<Affine> {
 /// the same point: the address it produces is not the one any wallet derives
 /// from that key, and nothing would be able to spend it by the key path.
 pub fn taproot_output_key(p: &Affine) -> Option<[u8; 32]> {
+    taproot_tweak(p, None).map(|t| t.output.x.to_be_bytes())
+}
+
+/// What tweaking an internal key produces: the scalar, the output point and
+/// the parity bit a control block carries.
+pub struct TapTweak {
+    pub internal: Affine,
+    pub tweak: U256,
+    pub output: Affine,
+    /// 1 when y(Q) is odd, which is the parity bit of a P2TR control block.
+    pub parity: u8,
+}
+
+/// BIP-341's tweak: t = int(tagged_hash("TapTweak", x(P) || merkle_root)) and
+/// Q = lift_x(P) + t*G. With no merkle root the hash is over x(P) alone, which
+/// is the key-path-only case BIP-86 describes; `taproot_output_key` is that
+/// case, so there is one implementation of the tweak rather than two.
+pub fn taproot_tweak(p: &Affine, merkle: Option<&[u8; 32]>) -> Option<TapTweak> {
     if p.inf { return None; }
     let internal = lift_x(&p.x)?;
-    let t = U256::from_be_bytes(&tagged_hash(b"TapTweak", &p.x.to_be_bytes()));
+    let mut data = Vec::with_capacity(64);
+    data.extend_from_slice(&p.x.to_be_bytes());
+    if let Some(root) = merkle { data.extend_from_slice(root); }
+    let t = U256::from_be_bytes(&tagged_hash(b"TapTweak", &data));
     // A tweak at or above the group order is invalid; about a 2^-128 event.
     if !t.lt(&u256::n()) { return None; }
-    let q = add(&internal, &scalar_mul(&t, &g()));
-    if q.inf { return None; }
-    Some(q.x.to_be_bytes())
+    let output = add(&internal, &scalar_mul(&t, &g()));
+    if output.inf { return None; }
+    let parity = if output.y.is_odd() { 1 } else { 0 };
+    Some(TapTweak { internal, tweak: t, output, parity })
 }
 
 /// The BIP-86 address for this key. Empty when the tweak is out of range, which
@@ -1092,6 +1177,47 @@ mod tests {
         assert!(a.starts_with("bc1p"), "{}", a);
         let dec = crate::codec::bech32_decode(&a).unwrap();
         assert_eq!((dec.witver, dec.program.len()), (1, 32));
+    }
+
+    /// BIP-341's own wallet test vectors (`bip-0341/wallet-test-vectors.json`,
+    /// the `scriptPubKey` section), the first three: the tweak, the output key
+    /// and the address, with and without a merkle root. The parity is the one
+    /// in the published control block, whose first byte is the leaf version
+    /// 0xc0 or'd with it.
+    #[test]
+    fn taproot_tweak_matches_bip341_vectors() {
+        let cases: [(&str, Option<&str>, &str, &str, &str, u8); 3] = [
+            ("d6889cb081036e0faefa3a35157ad71086b123b2b144b649798b494c300a961d", None,
+             "b86e7be8f39bab32a6f2c0443abbc210f0edac0e2c53d501b36b64437d9c6c70",
+             "53a1f6e454df1aa2776a2814a721372d6258050de330b3c6d10ee8f4e0dda343",
+             "bc1p2wsldez5mud2yam29q22wgfh9439spgduvct83k3pm50fcxa5dps59h4z5", 1),
+            ("187791b6f712a8ea41c8ecdd0ee77fab3e85263b37e1ec18a3651926b3a6cf27",
+             Some("5b75adecf53548f3ec6ad7d78383bf84cc57b55a3127c72b9a2481752dd88b21"),
+             "cbd8679ba636c1110ea247542cfbd964131a6be84f873f7f3b62a777528ed001",
+             "147c9c57132f6e7ecddba9800bb0c4449251c92a1e60371ee77557b6620f3ea3",
+             "bc1pz37fc4cn9ah8anwm4xqqhvxygjf9rjf2resrw8h8w4tmvcs0863sa2e586", 1),
+            ("93478e9488f956df2396be2ce6c5cced75f900dfa18e7dabd2428aae78451820",
+             Some("c525714a7f49c28aedbbba78c005931a81c234b2f6c99a73e4d06082adc8bf2b"),
+             "6af9e28dbf9d6aaf027696e2598a5b3d056f5fd2355a7fd5a37a0e5008132d30",
+             "e4d810fd50586274face62b8a807eb9719cef49c04177cc6b76a9a4251d5450e",
+             "bc1punvppl2stp38f7kwv2u2spltjuvuaayuqsthe34hd2dyy5w4g58qqfuag5", 0),
+        ];
+        for (internal, merkle, tweak, output, address, parity) in cases {
+            let p = lift_x(&h(internal)).unwrap();
+            let root = merkle.map(|m| h(m).to_be_bytes());
+            let t = taproot_tweak(&p, root.as_ref()).unwrap();
+            assert_eq!(t.tweak.to_hex(), tweak, "tweak for {}", internal);
+            assert_eq!(crate::hashes::to_hex(&t.output.x.to_be_bytes()), output, "output for {}", internal);
+            assert_eq!(t.parity, parity, "parity for {}", internal);
+            assert_eq!(crate::codec::bech32_encode("bc", 1, &t.output.x.to_be_bytes()), address);
+        }
+        // With no merkle root the tweak is over x(P) alone, which is what
+        // `taproot_output_key` (BIP-86) is, so the two must not disagree.
+        let p = lift_x(&h(cases[0].0)).unwrap();
+        assert_eq!(taproot_output_key(&p).unwrap(), taproot_tweak(&p, None).unwrap().output.x.to_be_bytes());
+        // An all-zero merkle root is a root, not the absence of one.
+        assert_ne!(taproot_tweak(&p, Some(&[0u8; 32])).unwrap().tweak,
+                   taproot_tweak(&p, None).unwrap().tweak);
     }
 
     #[test]

@@ -32,15 +32,40 @@ private val primaryIcons = listOf(
     Icons.Filled.MoreHoriz,
 )
 
-private val secondary = listOf(
-    "bip32" to Icons.Filled.AccountTree,
-    "selftest" to Icons.Filled.CheckCircle,
-    "timing" to Icons.Filled.Timer,
-    "measure" to Icons.Filled.Memory,
-    "history" to Icons.Filled.History,
-    "wall" to Icons.Filled.AlignVerticalBottom,
-    "race" to Icons.Filled.Speed,
+/**
+ * The More menu. It was one flat list, and with the lab tools added it would be
+ * fourteen cards in a row with no order to them. The groups are the three
+ * things the app actually does: read a key, do the arithmetic, measure it.
+ */
+private val groups: List<Pair<Int, List<Pair<String, ImageVector>>>> = listOf(
+    0 to listOf(
+        "bip32" to Icons.Filled.AccountTree,
+        "scan" to Icons.Filled.FormatListNumbered,
+        "point" to Icons.Filled.Adjust,
+        "codec" to Icons.Filled.Translate,
+        "script" to Icons.Filled.Code,
+    ),
+    1 to listOf(
+        "hash" to Icons.Filled.Tag,
+        "schnorr" to Icons.Filled.Draw,
+        "taproot" to Icons.Filled.Park,
+        "wall" to Icons.Filled.AlignVerticalBottom,
+    ),
+    2 to listOf(
+        "selftest" to Icons.Filled.CheckCircle,
+        "timing" to Icons.Filled.Timer,
+        "measure" to Icons.Filled.Memory,
+        "race" to Icons.Filled.Speed,
+        "history" to Icons.Filled.History,
+    ),
 )
+
+@Composable
+private fun groupLabel(i: Int): String = when (i) {
+    0 -> tr("Keys and addresses", "Clés et adresses", "المفاتيح والعناوين")
+    1 -> tr("The arithmetic", "L'arithmétique", "الحساب")
+    else -> tr("Measurement", "Mesure", "القياس")
+}
 
 /**
  * The names in the More menu and the title bar. These were English whatever the
@@ -55,7 +80,15 @@ private fun secondaryLabel(key: String): String = when (key) {
     "measure" -> tr("Measurements", "Mesures", "القياسات")
     "history" -> tr("History", "Historique", "السجل")
     "wall" -> tr("The wall", "Le mur", "الجدار")
-    else -> tr("Race", "Course", "سباق")
+    "race" -> tr("Race", "Course", "سباق")
+    "hash" -> tr("Hashes", "Empreintes", "البصمات")
+    "codec" -> tr("Codecs", "Codages", "الترميزات")
+    "point" -> tr("Public keys", "Clés publiques", "المفاتيح العامة")
+    "schnorr" -> tr("Schnorr", "Schnorr", "شنور")
+    "taproot" -> tr("Taproot", "Taproot", "تابروت")
+    "script" -> tr("Script decoder", "Décodeur de script", "مفكّك السكربت")
+    "scan" -> tr("Address scan", "Balayage d'adresses", "مسح العناوين")
+    else -> key
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -144,6 +177,13 @@ class MainActivity : ComponentActivity() {
                                     "history" -> HistoryScreen(model)
                                     "wall" -> WallScreen(model)
                                     "race" -> RaceScreen(model)
+                                    "hash" -> HashScreen(model)
+                                    "codec" -> CodecScreen(model)
+                                    "point" -> PointScreen(model)
+                                    "schnorr" -> SchnorrScreen(model)
+                                    "taproot" -> TaprootScreen(model)
+                                    "script" -> ScriptScreen(model)
+                                    "scan" -> XpubScanScreen(model)
                                     else -> MoreScreen(onOpen = { more = it }, darkTheme = model.darkTheme, onToggleTheme = { model.toggleTheme() })
                                 }
                             }
@@ -254,18 +294,22 @@ private fun MoreScreen(onOpen: (String) -> Unit, darkTheme: Boolean, onToggleThe
                 )
             }
         }
-        secondary.forEach { (key, icon) ->
-            Card(
-                onClick = { onOpen(key) },
-                colors = CardDefaults.cardColors(containerColor = Ink2),
-                modifier = Modifier.fillMaxWidth()
-            ) {
-                Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(icon, null, tint = Mint)
-                    Spacer(Modifier.width(14.dp))
-                    Text(secondaryLabel(key), color = Paper, style = MaterialTheme.typography.titleMedium)
-                    Spacer(Modifier.weight(1f))
-                    Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+        groups.forEach { (index, entries) ->
+            Spacer(Modifier.height(6.dp))
+            Text(groupLabel(index), style = MaterialTheme.typography.labelLarge, color = Mint)
+            entries.forEach { (key, icon) ->
+                Card(
+                    onClick = { onOpen(key) },
+                    colors = CardDefaults.cardColors(containerColor = Ink2),
+                    modifier = Modifier.fillMaxWidth()
+                ) {
+                    Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Icon(icon, null, tint = Mint)
+                        Spacer(Modifier.width(14.dp))
+                        Text(secondaryLabel(key), color = Paper, style = MaterialTheme.typography.titleMedium)
+                        Spacer(Modifier.weight(1f))
+                        Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                    }
                 }
             }
         }
