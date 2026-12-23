@@ -10,6 +10,7 @@ import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
@@ -20,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -92,6 +95,15 @@ fun labChipColors(): SelectableChipColors = FilterChipDefaults.filterChipColors(
     selectedLabelColor = Mint,
     selectedLeadingIconColor = Mint,
 )
+
+/**
+ * Hex, an address or an extended key read left to right even when the interface
+ * is right to left: in Arabic the Script screen put the tail of a scriptPubKey
+ * at the right-hand end of the second line, which is not how anyone reads one.
+ */
+@Composable
+fun ltrFieldStyle(): TextStyle =
+    LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
 
 @Composable
 fun SectionTitle(text: String, trailing: String? = null) {

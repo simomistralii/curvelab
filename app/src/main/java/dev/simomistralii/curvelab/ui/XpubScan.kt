@@ -102,7 +102,7 @@ fun XpubScanScreen(model: AppModel) {
         )
 
         OutlinedTextField(
-            value = key, onValueChange = { key = it },
+            value = key, onValueChange = { key = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Extended public key", "Clé publique étendue", "المفتاح العام الممتد")) },
             modifier = Modifier.fillMaxWidth()
         )
