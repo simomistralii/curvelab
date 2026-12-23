@@ -4,12 +4,26 @@ plugins {
     id("org.jetbrains.kotlin.plugin.compose")
 }
 
+import java.util.Base64
 import java.util.Properties
 import java.io.FileInputStream
 
 val keystoreProps = Properties().apply {
     val f = rootProject.file("keystore.properties")
     if (f.exists()) FileInputStream(f).use { load(it) }
+}
+// Environment first (CI), then the local properties file.
+val envKsPass: String? = System.getenv("KEYSTORE_PASSWORD")
+val envKsB64: String? = System.getenv("KEYSTORE_B64")
+val ksFile: java.io.File? = when {
+    envKsB64 != null -> {
+        val f = layout.buildDirectory.file("signing/curvelab-release.jks").get().asFile
+        f.parentFile.mkdirs()
+        f.writeBytes(Base64.getMimeDecoder().decode(envKsB64))
+        f
+    }
+    keystoreProps.isNotEmpty() -> rootProject.file(keystoreProps.getProperty("storeFile"))
+    else -> null
 }
 
 android {
@@ -25,19 +39,19 @@ android {
         ndk { abiFilters += listOf("arm64-v8a") }
     }
     signingConfigs {
-        if (keystoreProps.isNotEmpty()) {
+        if (ksFile != null) {
             create("release") {
-                storeFile = rootProject.file(keystoreProps.getProperty("storeFile"))
-                storePassword = keystoreProps.getProperty("storePassword")
-                keyAlias = keystoreProps.getProperty("keyAlias")
-                keyPassword = keystoreProps.getProperty("keyPassword")
+                storeFile = ksFile
+                storePassword = envKsPass ?: keystoreProps.getProperty("storePassword")
+                keyAlias = keystoreProps.getProperty("keyAlias", "curvelab")
+                keyPassword = envKsPass ?: keystoreProps.getProperty("keyPassword")
             }
         }
     }
     buildTypes {
         release {
             isMinifyEnabled = false
-            if (keystoreProps.isNotEmpty()) signingConfig = signingConfigs.getByName("release")
+            if (ksFile != null) signingConfig = signingConfigs.getByName("release")
         }
     }
     compileOptions {
