@@ -111,4 +111,6 @@ class AppModel(context: Context) {
 
     fun clearRuns() { runs.clear(); history.save(runs) }
     fun exportRuns(): String = history.exportText(runs)
+
+    fun exportRunsCsv(): String = history.exportCsv(runs)
 }

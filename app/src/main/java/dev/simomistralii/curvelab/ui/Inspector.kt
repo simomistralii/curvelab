@@ -17,6 +17,10 @@ fun InspectorScreen(model: AppModel, initialAddress: String = "") {
     var result by remember { mutableStateOf(if (initialAddress.isBlank()) null else model.inspect(initialAddress)) }
     var name by remember { mutableStateOf("") }
     var scanning by remember { mutableStateOf(false) }
+    // The address shown as a QR code, so one that came in off a screen can go
+    // back out to another device without being retyped.
+    var qr by remember { mutableStateOf<String?>(null) }
+    val clip = androidx.compose.ui.platform.LocalClipboardManager.current
     val scroll = rememberScrollState()
 
     if (scanning) {
@@ -59,6 +63,21 @@ fun InspectorScreen(model: AppModel, initialAddress: String = "") {
             OutlinedButton(onClick = { text = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4" }) {
                 Text(tr("Example", "Exemple", "مثال"))
             }
+        }
+        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+            // Pasting was the one way in that the screen did not offer: an
+            // address usually arrives in a message, not on a camera.
+            TextButton(onClick = {
+                val pasted = clip.getText()?.text?.trim().orEmpty()
+                if (pasted.isNotBlank()) { text = pasted; result = model.inspect(pasted) }
+            }) { Text(tr("Paste", "Coller", "لصق")) }
+            TextButton(onClick = { qr = text.trim() }, enabled = result?.ok == true) {
+                Text(tr("Show QR", "Afficher le QR", "أظهر رمز QR"))
+            }
+        }
+
+        qr?.let { value ->
+            QrDialog(value, tr("Address", "Adresse", "العنوان")) { qr = null }
         }
 
         result?.let { info ->

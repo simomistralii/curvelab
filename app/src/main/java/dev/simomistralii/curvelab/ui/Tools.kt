@@ -6,11 +6,13 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.platform.LocalClipboardManager
+import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
 import androidx.compose.ui.unit.dp
 import dev.simomistralii.curvelab.core.Core
@@ -54,6 +56,32 @@ private fun CopyRow(label: String, value: String) {
             Icon(Icons.Filled.ContentCopy, tr("Copy", "Copier", "نسخ"),
                 tint = MaterialTheme.colorScheme.onSurfaceVariant)
         }
+    }
+}
+
+/**
+ * Hands one result to whatever the person picks in the system chooser.
+ *
+ * A result could be copied one value at a time and not sent anywhere as a
+ * whole, so checking a figure against someone else meant retyping it. The text
+ * carries what the tool was given as well as what it answered, because a
+ * digest with no input beside it cannot be checked by the person reading it.
+ */
+@Composable
+private fun ShareRow(subject: String, body: String) {
+    val context = LocalContext.current
+    val label = tr("Share this result", "Partager ce résultat", "شارك هذه النتيجة")
+    TextButton(onClick = {
+        val send = android.content.Intent(android.content.Intent.ACTION_SEND).apply {
+            type = "text/plain"
+            putExtra(android.content.Intent.EXTRA_SUBJECT, subject)
+            putExtra(android.content.Intent.EXTRA_TEXT, body)
+        }
+        runCatching { context.startActivity(android.content.Intent.createChooser(send, subject)) }
+    }) {
+        Icon(Icons.Filled.Share, null, tint = MaterialTheme.colorScheme.primary)
+        Spacer(Modifier.width(6.dp))
+        Text(label)
     }
 }
 
@@ -128,6 +156,20 @@ fun HashScreen(model: AppModel) {
                     CopyRow("HMAC-SHA256", o.optString("hmac_sha256"))
                     CopyRow("HMAC-SHA512", o.optString("hmac_sha512"))
                 }
+                ShareRow("Curve Lab · hashes", buildString {
+                    append("input (").append(o.optString("enc")).append(", ")
+                        .append(o.optInt("bytes")).append(" bytes): ").append(data.trim()).append('\n')
+                    append("sha256: ").append(o.optString("sha256")).append('\n')
+                    append("sha256d: ").append(o.optString("sha256d")).append('\n')
+                    append("ripemd160: ").append(o.optString("ripemd160")).append('\n')
+                    append("hash160: ").append(o.optString("hash160")).append('\n')
+                    append("sha512: ").append(o.optString("sha512")).append('\n')
+                    if (o.has("hmac_sha256")) {
+                        append("hmac_sha256: ").append(o.optString("hmac_sha256")).append('\n')
+                        append("hmac_sha512: ").append(o.optString("hmac_sha512")).append('\n')
+                    }
+                    append("Computed on this device by Curve Lab.")
+                })
             }
         }
     }
@@ -236,6 +278,13 @@ fun PointScreen(model: AppModel) {
                 CopyRow("y", o.optString("y"))
                 CopyRow(tr("compressed", "compressé", "مضغوط"), o.optString("compressed"))
                 CopyRow(tr("uncompressed", "non compressé", "غير مضغوط"), o.optString("uncompressed"))
+                ShareRow("Curve Lab · public key", buildString {
+                    append("x: ").append(o.optString("x")).append('\n')
+                    append("y: ").append(o.optString("y")).append('\n')
+                    append("compressed: ").append(o.optString("compressed")).append('\n')
+                    append("uncompressed: ").append(o.optString("uncompressed")).append('\n')
+                    append("on secp256k1: ").append(o.optBoolean("on_curve"))
+                })
             }
         }
     }
@@ -328,6 +377,14 @@ fun TaprootScreen(model: AppModel) {
                 CopyRow(tr("3. output key", "3. clé de sortie", "3. مفتاح الخرج"), o.optString("output"))
                 CopyRow(tr("address", "adresse", "العنوان"), o.optString("address"))
                 CopyRow("scriptPubKey", o.optString("script"))
+                ShareRow("Curve Lab · taproot tweak", buildString {
+                    append("internal key: ").append(o.optString("internal")).append('\n')
+                    append("tweak: ").append(o.optString("tweak")).append('\n')
+                    append("output key: ").append(o.optString("output")).append('\n')
+                    append("address: ").append(o.optString("address")).append('\n')
+                    append("scriptPubKey: ").append(o.optString("script")).append('\n')
+                    append("merkle root: ").append(merkle.trim().ifBlank { "none, so this is BIP-86" })
+                })
             }
         }
     }
@@ -362,6 +419,12 @@ fun ScriptScreen(model: AppModel) {
                 Spacer(Modifier.height(8.dp))
                 val addr = o.optString("address")
                 if (addr.isNotBlank() && addr != "null") CopyRow(tr("address", "adresse", "العنوان"), addr)
+                ShareRow("Curve Lab · script", buildString {
+                    append("scriptPubKey: ").append(script.trim()).append('\n')
+                    append("type: ").append(o.optString("type")).append('\n')
+                    append("asm: ").append(o.optString("asm")).append('\n')
+                    if (addr.isNotBlank() && addr != "null") append("address: ").append(addr)
+                })
             }
         }
     }

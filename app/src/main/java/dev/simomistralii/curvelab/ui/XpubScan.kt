@@ -8,6 +8,7 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -43,6 +44,9 @@ fun XpubScanScreen(model: AppModel) {
     var busy by remember { mutableStateOf(false) }
     var out by remember { mutableStateOf<JSONObject?>(null) }
     var saved by remember { mutableStateOf<String?>(null) }
+    // One row's address shown as a QR code, so a watch-only wallet on another
+    // device can take it without anyone retyping it.
+    var qr by remember { mutableStateOf<String?>(null) }
 
     val scope = rememberCoroutineScope()
     val context = LocalContext.current
@@ -146,6 +150,11 @@ fun XpubScanScreen(model: AppModel) {
                             Label(r.optString("path"))
                             Spacer(Modifier.weight(1f))
                             if (err.isBlank()) {
+                                IconButton(onClick = { qr = r.optString("p2wpkh") }) {
+                                    Icon(Icons.Filled.QrCode,
+                                        tr("Show QR", "Afficher le QR", "أظهر رمز QR"),
+                                        tint = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
                                 IconButton(onClick = { clip.setText(AnnotatedString(r.optString("p2wpkh"))) }) {
                                     Icon(Icons.Filled.ContentCopy,
                                         tr("Copy", "Copier", "نسخ"),
@@ -175,6 +184,10 @@ fun XpubScanScreen(model: AppModel) {
                     "كل فهرس يعطي مفتاحًا واحدًا وثلاث طرق لدفعه: القديمة، وsegwit v0، وتابروت وفق BIP-86. والمحفظة تعرض ما تستعمله هي؛ وهذه الثلاث جميعًا، مشتقّة هنا من المفتاح الذي ألصقته ولا شيء سواه. ولم يُتّصل بأي شبكة."),
                 Violet
             )
+        }
+
+        qr?.let { value ->
+            QrDialog(value, tr("Address", "Adresse", "العنوان")) { qr = null }
         }
     }
 }
