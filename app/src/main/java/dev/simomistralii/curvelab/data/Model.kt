@@ -47,18 +47,33 @@ data class WatchEntry(
     val checkedAt: Long? = null,
 )
 
+/**
+ * How hard a run is allowed to work.
+ *
+ * [burst] is the work handed to the core in one call, and [sliceMs] is how long
+ * one call may keep going before it returns to the UI. It was called `threads`
+ * in 0.2.0, which it never was: a job runs on one thread and this number only
+ * scaled the batch. Calling it what it is keeps the Effort dialog honest.
+ *
+ * [maxBits] is the largest interval the engine will search at this level. The
+ * ceiling is the engine's own [dev.simomistralii.curvelab.core.Native] limit of
+ * 63 bits, and the levels below it are the sizes that finish in seconds, in a
+ * few minutes, and overnight on a phone-class core at roughly a million group
+ * operations a second.
+ */
 enum class Effort(
     val label: String,
-    val threads: Int,
+    val burst: Int,
+    val sliceMs: Int,
     val maxBits: Int,
     val timingSamples: Int,
     val heat: String,
     val battery: String,
 ) {
-    NORMAL("Normal", 1, 16, 2_000, "no sustained heat", "negligible"),
-    MEDIUM("Medium", 2, 18, 6_000, "warm on a long run", "small"),
-    MAX("Max", 3, 20, 20_000, "noticeably warm", "moderate"),
-    ULTRA("Ultra", 4, 20, 60_000, "sustained heat, may throttle", "high"),
+    NORMAL("Normal", 64, 8, 32, 2_000, "no sustained heat", "negligible"),
+    MEDIUM("Medium", 512, 16, 44, 6_000, "warm on a long run", "small"),
+    MAX("Max", 4_096, 24, 52, 20_000, "noticeably warm", "moderate"),
+    ULTRA("Ultra", 32_768, 40, 63, 60_000, "sustained heat, may throttle", "high"),
 }
 
 class Store(context: Context) {
@@ -87,6 +102,16 @@ class Store(context: Context) {
     var esploraServer: String
         get() = prefs.getString("esplora_server", "https://blockstream.info/api")!!
         set(v) { prefs.edit().putString("esplora_server", v).apply() }
+
+    /**
+     * Off by default, and the only thing that lets the lookup use a plain http
+     * server. A node on a home network is usually reachable over http only, so
+     * without this the "point it at your own node" setting was decoration: the
+     * request failed and the row simply never updated.
+     */
+    var allowCleartext: Boolean
+        get() = prefs.getBoolean("allow_cleartext", false)
+        set(v) { prefs.edit().putBoolean("allow_cleartext", v).apply() }
 
     fun load(): MutableList<WatchEntry> {
         val f: File = file

@@ -34,7 +34,7 @@ jobs:
             "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - name: Build the native core
         run: ./build-native.sh
       - name: Assemble
@@ -65,7 +65,7 @@ jobs:
             "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - name: Build the native core
         run: ./build-native.sh
       # The secrets context is not available in a step-level if, so the

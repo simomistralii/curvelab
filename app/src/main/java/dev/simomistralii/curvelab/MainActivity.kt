@@ -42,14 +42,20 @@ private val secondary = listOf(
     "race" to Icons.Filled.Speed,
 )
 
+/**
+ * The names in the More menu and the title bar. These were English whatever the
+ * language was set to, which made the menu the one place in the app that did not
+ * follow the Arabic or French switch.
+ */
+@Composable
 private fun secondaryLabel(key: String): String = when (key) {
     "bip32" -> "BIP-32"
-    "selftest" -> "Selftest"
-    "timing" -> "Timing"
-    "measure" -> "Measurements"
-    "history" -> "History"
-    "wall" -> "The wall"
-    else -> "Race"
+    "selftest" -> tr("Selftest", "Autotest", "الاختبار الذاتي")
+    "timing" -> tr("Timing", "Chronométrage", "القياس الزمني")
+    "measure" -> tr("Measurements", "Mesures", "القياسات")
+    "history" -> tr("History", "Historique", "السجل")
+    "wall" -> tr("The wall", "Le mur", "الجدار")
+    else -> tr("Race", "Course", "سباق")
 }
 
 @OptIn(ExperimentalMaterial3Api::class)
@@ -176,7 +182,7 @@ class MainActivity : ComponentActivity() {
                     if (effortOpen) {
                         AlertDialog(
                             onDismissRequest = { effortOpen = false },
-                            title = { Text("Effort") },
+                            title = { Text(tr("Effort", "Effort", "الجهد")) },
                             text = {
                                 Column {
                                     Effort.entries.forEach { e ->
@@ -189,22 +195,32 @@ class MainActivity : ComponentActivity() {
                                             modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
                                         ) {
                                             Column(Modifier.padding(12.dp)) {
-                                                Text(e.label + "  ·  ${e.threads} threads", color = Paper)
-                                                Text("up to ${e.maxBits} bits · ${e.timingSamples} timing samples",
+                                                Text(e.label, color = Paper)
+                                                Text(tr("up to ${e.maxBits} bits · ${e.timingSamples} timing samples",
+                                                        "jusqu'à ${e.maxBits} bits · ${e.timingSamples} échantillons",
+                                                        "حتى ${e.maxBits} بت · ${e.timingSamples} عيّنة"),
                                                     style = MaterialTheme.typography.labelSmall, color = Mint)
-                                                Text("heat: ${e.heat} · battery: ${e.battery} (unmeasured)",
+                                                Text(tr("${e.burst} operations per call, ${e.sliceMs} ms at a time",
+                                                        "${e.burst} opérations par appel, ${e.sliceMs} ms d'affilée",
+                                                        "${e.burst} عملية لكل نداء، ${e.sliceMs} مللي ثانية في المرة"),
                                                     style = MaterialTheme.typography.labelSmall,
                                                     color = MaterialTheme.colorScheme.onSurfaceVariant)
                                             }
                                         }
                                     }
                                     Spacer(Modifier.height(8.dp))
-                                    Text("Thread counts and caps are enforced by the core. Heat and battery are " +
-                                        "not measured on this device; the Measurements screen is how that changes.",
+                                    Text(tr("The caps are enforced by the core, not here. One job runs on one " +
+                                            "thread; these numbers are how much work it is given at a time. Heat and " +
+                                            "battery are not measured on this device.",
+                                        "Les plafonds sont appliqués par le cœur, pas ici. Un travail tourne sur un " +
+                                            "seul fil ; ces nombres disent la quantité de travail donnée à la fois. " +
+                                            "La chaleur et la batterie ne sont pas mesurées sur cet appareil.",
+                                        "الحدود يفرضها النواة لا هذه الشاشة. وتعمل المهمة على خيط واحد؛ وهذه الأرقام " +
+                                            "تقول كم من العمل يُعطى في المرة. والحرارة والبطارية غير مقيستين على هذا الجهاز."),
                                         style = MaterialTheme.typography.labelSmall, color = Amber)
                                 }
                             },
-                            confirmButton = { TextButton(onClick = { effortOpen = false }) { Text("Done") } }
+                            confirmButton = { TextButton(onClick = { effortOpen = false }) { Text(tr("Done", "Terminé", "تم")) } }
                         )
                     }
                 }

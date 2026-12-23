@@ -12,25 +12,51 @@ import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
 
 /**
- * Runs a long attack past the point where the UI would be frozen, with a
- * visible and stoppable notification. The result survives the activity.
+ * Runs a search past the point where the screen would have to stay open, with a
+ * visible and stoppable notification.
+ *
+ * It takes over the job the Attacks screen started, by id, instead of starting a
+ * second search of its own: handing the run over this way is what makes "keep
+ * going" mean the same search rather than a new one that throws away the work
+ * already done. If no id is passed it starts its own, which is what the Race
+ * screen and a cold start need.
  */
 class AttackService : Service() {
     companion object {
         const val CHANNEL = "attack"
         const val NOTIF = 42
         val progress = kotlinx.coroutines.flow.MutableStateFlow(AttackProgress())
+
+        fun start(context: Context, job: Int, kind: String, bits: Int, burst: Int, sliceMs: Int) {
+            val i = Intent(context, AttackService::class.java)
+                .putExtra("job", job)
+                .putExtra("kind", kind)
+                .putExtra("bits", bits)
+                .putExtra("budget", burst)
+                .putExtra("ms", sliceMs)
+            if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
+            else context.startService(i)
+        }
+
+        fun stop(context: Context) {
+            context.startService(
+                Intent(context, AttackService::class.java).putExtra("stop", true)
+            )
+        }
     }
 
     data class AttackProgress(
         val running: Boolean = false,
-        val ops: Int = 0,
+        val job: Int = -1,
+        val ops: Long = 0,
         val found: Long? = null,
         val done: Boolean = false,
+        val elapsedMs: Long = 0,
     )
 
     private val scope = CoroutineScope(Dispatchers.Default + SupervisorJob())
     private val cancelled = AtomicBoolean(false)
+    private var worker: Job? = null
 
     override fun onBind(intent: Intent?): IBinder? = null
 
@@ -38,6 +64,8 @@ class AttackService : Service() {
         val kind = intent?.getStringExtra("kind") ?: "bsgs"
         val bits = intent?.getIntExtra("bits", 16) ?: 16
         val budget = intent?.getIntExtra("budget", 64) ?: 64
+        val sliceMs = intent?.getIntExtra("ms", 16) ?: 16
+        val handedOver = intent?.getIntExtra("job", -1) ?: -1
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -45,57 +73,82 @@ class AttackService : Service() {
                 NotificationChannel(CHANNEL, "Attack runs", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        val stop = PendingIntent.getService(
-            this, 0, Intent(this, AttackService::class.java).putExtra("stop", true),
-            PendingIntent.FLAG_IMMUTABLE
-        )
-        val notif = NotificationCompat.Builder(this, CHANNEL)
-            .setContentTitle("Curve Lab attack running")
-            .setContentText("$kind at $bits bits")
-            .setSmallIcon(android.R.drawable.stat_sys_download)
-            .setOngoing(true)
-            .addAction(0, "Stop", stop)
-            .build()
-        startForeground(NOTIF, notif)
+        startForeground(NOTIF, notification(kind, bits, "starting", ongoing = true))
 
         if (intent?.getBooleanExtra("stop", false) == true) {
             cancelled.set(true)
             stopSelf()
             return START_NOT_STICKY
         }
+        // A second start while one run is in flight would otherwise step the same
+        // job from two threads at once.
+        if (worker?.isActive == true) return START_NOT_STICKY
 
-        progress.value = AttackProgress(running = true)
-        scope.launch {
-            val k = (1..1000).random()
-            val newJob = Native.call(Native.OP_JOB_NEW, "kind=$kind|bits=$bits|k=$k")
-            val job = runCatching { JSONObject(newJob).optInt("job", -1) }.getOrDefault(-1)
-            if (job < 0) { stopSelf(); return@launch }
+        progress.value = AttackProgress(running = true, job = handedOver)
+        worker = scope.launch {
+            val job = if (handedOver >= 0) handedOver else {
+                val k = (1..1000).random()
+                val fresh = Native.call(Native.OP_JOB_NEW, "kind=$kind|bits=$bits|k=$k")
+                runCatching { JSONObject(fresh).optInt("job", -1) }.getOrDefault(-1)
+            }
+            if (job < 0) {
+                progress.value = AttackProgress(running = false, done = true)
+                stopSelf()
+                return@launch
+            }
+            val started = System.currentTimeMillis()
             var done = false
+            var lastPost = 0L
             while (!done && !cancelled.get() && isActive) {
-                val r = Native.call(Native.OP_JOB_STEP, "job=$job|budget=$budget")
+                val r = Native.call(Native.OP_JOB_STEP, "job=$job|budget=$budget|ms=$sliceMs")
                 runCatching {
                     val o = JSONObject(r)
+                    if (!o.optBoolean("ok", true)) { done = true; return@runCatching }
                     done = o.optBoolean("done")
                     progress.value = AttackProgress(
                         running = !done,
-                        ops = o.optInt("ops"),
+                        job = job,
+                        ops = o.optLong("ops"),
                         found = if (o.isNull("found")) null else o.optLong("found"),
                         done = done,
+                        elapsedMs = System.currentTimeMillis() - started,
                     )
-                    nm.notify(NOTIF, NotificationCompat.Builder(this@AttackService, CHANNEL)
-                        .setContentTitle(if (done) "Attack finished" else "Attack running")
-                        .setContentText("${o.optInt("ops")} group operations")
-                        .setSmallIcon(android.R.drawable.stat_sys_download)
-                        .setOngoing(!done)
-                        .build())
+                    // Once a second is enough: a notification per step is a
+                    // notification the system throttles anyway.
+                    val now = System.currentTimeMillis()
+                    if (done || now - lastPost > 1000) {
+                        lastPost = now
+                        nm.notify(NOTIF, notification(
+                            kind, bits,
+                            "${o.optLong("ops")} group operations",
+                            ongoing = !done
+                        ))
+                    }
                 }
-                delay(16)
+                yield()
             }
             if (cancelled.get()) Native.call(Native.OP_JOB_CANCEL, "job=$job")
             progress.value = progress.value.copy(running = false, done = true)
             stopSelf()
         }
         return START_NOT_STICKY
+    }
+
+    private fun notification(kind: String, bits: Int, line: String, ongoing: Boolean): Notification {
+        val stop = PendingIntent.getService(
+            this, 1, Intent(this, AttackService::class.java).putExtra("stop", true),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
+        )
+        return NotificationCompat.Builder(this, CHANNEL)
+            .setContentTitle(
+                if (ongoing) "Curve Lab: $kind at $bits bits" else "Curve Lab: run finished"
+            )
+            .setContentText(line)
+            .setSmallIcon(android.R.drawable.stat_sys_download)
+            .setOngoing(ongoing)
+            .setOnlyAlertOnce(true)
+            .apply { if (ongoing) addAction(0, "Stop", stop) }
+            .build()
     }
 
     override fun onDestroy() {

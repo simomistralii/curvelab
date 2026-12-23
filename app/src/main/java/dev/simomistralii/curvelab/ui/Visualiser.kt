@@ -40,7 +40,8 @@ private fun parseTrace(json: String): List<Step> {
     }
 }
 
-private const val MOD = 97
+/** Fallback only: the live values come from op 2, which reports the curve. */
+private const val MOD_FALLBACK = 97
 
 @Composable
 fun VisualiserScreen(model: AppModel, initialStep: Int = -1) {
@@ -49,13 +50,20 @@ fun VisualiserScreen(model: AppModel, initialStep: Int = -1) {
     var idx by remember { mutableIntStateOf(initialStep) }
     var playing by remember { mutableStateOf(false) }
 
-    val points = remember {
+    // The curve is described by the core rather than written out again here, so
+    // the label and the axes cannot drift from the points being drawn.
+    val curve = remember {
+        runCatching { JSONObject(Core.call(Native.OP_POINTS, "")) }.getOrNull()
+    }
+    val points = remember(curve) {
         runCatching {
-            val o = JSONObject(Core.call(Native.OP_POINTS, ""))
-            val a = o.getJSONArray("points")
+            val a = curve!!.getJSONArray("points")
             (0 until a.length()).map { Pair(a.getJSONArray(it).getInt(0), a.getJSONArray(it).getInt(1)) }
         }.getOrDefault(emptyList())
     }
+    val MOD = curve?.optInt("p", MOD_FALLBACK) ?: MOD_FALLBACK
+    val equation = curve?.optString("equation").orEmpty().ifBlank { "y^2 = x^3 + 7 mod $MOD" }
+    val curveOrder = curve?.optLong("order", 0L) ?: 0L
 
     LaunchedEffect(k) {
         steps = runCatching { parseTrace(Core.call(Native.OP_TRACE, "k=$k")) }.getOrDefault(emptyList())
@@ -76,9 +84,9 @@ fun VisualiserScreen(model: AppModel, initialStep: Int = -1) {
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(tr("Scalar multiplication", "Multiplication scalaire", "الضرب القياسي"), style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(tr("y² = x³ + 2x + 3 mod 97. Every doubling and addition, in order.",
-                "y² = x³ + 2x + 3 mod 97. Chaque doublement et chaque addition, dans l'ordre.",
-                "y² = x³ + 2x + 3 mod 97. كل مضاعفة وجمع، بالترتيب."),
+        Text(tr("$equation, order $curveOrder. Every doubling and addition, in order.",
+                "$equation, ordre $curveOrder. Chaque doublement et chaque addition, dans l'ordre.",
+                "$equation، الرتبة $curveOrder. كل مضاعفة وجمع، بالترتيب."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Canvas(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp))) {

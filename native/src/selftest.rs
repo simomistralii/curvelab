@@ -43,7 +43,10 @@ fn limitation(name: &str, expected: &str, actual: String, source: &str) -> Check
     }
 }
 
-fn h(s: &str) -> U256 { U256::from_hex(s).unwrap() }
+/// Hex to U256 for the constants in this file. A bad literal would be a bug
+/// here, not bad input, but op 1 reaches this code: zero is a wrong answer that
+/// shows up as a failed check rather than as a crash.
+fn h(s: &str) -> U256 { U256::from_hex(s).unwrap_or(u256::ZERO) }
 
 pub fn run() -> Vec<Check> {
     let mut v = Vec::new();
@@ -153,6 +156,18 @@ pub fn run() -> Vec<Check> {
         "round-trip",
     ));
 
+    // ---- the two scalar-multiplication paths must agree ----
+    let probe = h("f0f0f0f00f0f0f0f1000000000000001deadbeef00000000cafebabe00000000");
+    let var_time = k1::scalar_mul(&probe, &g);
+    let const_time = k1::scalar_mul_ct(&probe, &g);
+    v.push(ck(
+        "secp256k1: constant-time path gives the same point",
+        "the same point from both paths",
+        if var_time == const_time { "same point".into() } else { "different (wrong)".into() },
+        var_time == const_time,
+        "self-consistency, not an external vector",
+    ));
+
     // ---- hash160 of G, which BIP-173 also prints ----
     let h160 = hashes::to_hex(&k1::hash160_compressed(&g));
     v.push(ck(
@@ -203,6 +218,43 @@ pub fn run() -> Vec<Check> {
         match &v1bad { Ok(_) => "accepted (wrong)".into(), Err(e) => e.clone() },
         v1bad.is_err(),
         "BIP-350",
+    ));
+
+    // ---- BIP-86: taproot output keys ----
+    // The internal key has to be tweaked before it becomes an output key.
+    // Taking x(P) as the output key, which this did until it was corrected,
+    // gives an address no wallet derives from that key.
+    let bip86 = bip86_first_address();
+    v.push(ck(
+        "BIP-86 vector: m/86'/0'/0'/0/0",
+        "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+        bip86.clone(),
+        bip86 == "bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr",
+        "BIP-86",
+    ));
+    let tweaked = k1::taproot_output_key(&g).map(|x| hashes::to_hex(&x)).unwrap_or_default();
+    v.push(ck(
+        "Taproot: the output key is not the internal key",
+        "a tweaked x coordinate, not Gx",
+        tweaked.clone(),
+        !tweaked.is_empty() && tweaked != k1::gx().to_hex(),
+        "BIP-341",
+    ));
+
+    // ---- DER ----
+    let strict = [
+        vec![0x30u8, 0x06, 0x02, 0x01, 0x81, 0x02, 0x01, 0x01],       // negative r
+        vec![0x30, 0x07, 0x02, 0x02, 0x00, 0x01, 0x02, 0x01, 0x01],   // padded r
+        vec![0x30, 0x07, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],         // wrong length
+        vec![0x31, 0x06, 0x02, 0x01, 0x01, 0x02, 0x01, 0x01],         // not a SEQUENCE
+    ];
+    let refused = strict.iter().filter(|d| k1::parse_der(d).is_err()).count();
+    v.push(ck(
+        "DER: malformed signatures are refused",
+        &format!("{} of {} refused", strict.len(), strict.len()),
+        format!("{} of {} refused", refused, strict.len()),
+        refused == strict.len(),
+        "BIP-66 strict DER",
     ));
 
     // ---- BIP-32 ----
@@ -285,9 +337,14 @@ pub fn run() -> Vec<Check> {
     ));
 
     // ---- the attack engine ----
-    let c: Curve = toy::toy_curve(12).unwrap();
+    let c: Curve = match toy::toy_curve(12) {
+        Some(c) => c,
+        None => { v.push(ck("Attack engine: a 12-bit curve", "a curve", "none".into(), false, "engine range")); return v; }
+    };
     let gt = Pt::new(c.gx, c.gy);
-    let k = 2711u64;
+    // Any exponent in [1, n) will do; taking it modulo the order keeps the
+    // check correct whatever curve the table carries at this size.
+    let k = 2711u64 % c.n;
     let target = c.mul(k, &gt);
 
     let mut bf = toy::BruteForce::new(c, gt, target);
@@ -310,15 +367,73 @@ pub fn run() -> Vec<Check> {
         "attack",
     ));
 
-    let mut kan = toy::Kangaroo::new(c, gt, target, 200);
-    while !kan.done() { kan.step(16); }
+    // The interval is the whole group, which is what the Attacks screen asks
+    // for; the old check searched an interval of 200 for an exponent of 2711.
+    let mut kan = toy::Kangaroo::new(c, gt, target, c.n);
+    while !kan.done() { kan.step(64); }
     v.push(ck(
         "Kangaroo recovers the same key",
-        &format!("k = {}, about sqrt(n) ops", k),
+        &format!("k = {}, about 2*sqrt(n) = {:.0} ops", k, 2.0 * (c.n as f64).sqrt()),
         format!("k = {:?}, {} ops", kan.found, kan.ops),
         kan.found == Some(k),
         "attack",
     ));
 
+    // The visualiser's curve has to be a group a scalar can walk all of.
+    let vis = toy::visual_curve();
+    let vg = Pt::new(vis.gx, vis.gy);
+    let pts = vis.points();
+    v.push(ck(
+        "Visualiser curve: every point is listed",
+        &format!("{} affine points", vis.n - 1),
+        format!("{} affine points", pts.len()),
+        pts.len() as u64 == vis.n - 1 && pts.iter().all(|q| vis.on_curve(q)),
+        "point count from the order",
+    ));
+    let generates = (1..vis.n).all(|i| !vis.mul(i, &vg).inf) && vis.mul(vis.n, &vg).inf;
+    v.push(ck(
+        "Visualiser curve: the generator generates it",
+        &format!("order of G = {}", vis.n),
+        if generates { format!("order of G = {}", vis.n) } else { "a smaller subgroup (wrong)".into() },
+        generates,
+        "group order",
+    ));
+
+    // The engine must refuse a size it has no curve for rather than quietly
+    // handing back a small one.
+    let refuses = toy::toy_curve(128).is_none() && toy::toy_curve(256).is_none()
+        && toy::toy_curve(toy::MAX_BITS).is_some();
+    v.push(ck(
+        "Attack engine: sizes above its range are refused",
+        &format!("curves from {} to {} bits, nothing above", toy::MIN_BITS, toy::MAX_BITS),
+        if refuses { format!("{} to {} bits", toy::MIN_BITS, toy::MAX_BITS) }
+        else { "a 128-bit request was answered (wrong)".into() },
+        refuses,
+        "engine range",
+    ));
+
     v
+}
+
+/// The first BIP-86 address, derived from the root key the BIP prints. The
+/// xprv is taken apart here because `parse_extended` refuses private keys.
+fn bip86_first_address() -> String {
+    let raw = match codec::base58check_decode(
+        "xprv9s21ZrQH143K3GJpoapnV8SFfukcVBSfeCficPSGfubmSFDxo1kuHnLisriDvSnRRuL2Qrg5ggqHKNVpxR86QEC8w35uxmGoggxtQTPvfUu",
+    ) {
+        Ok(r) if r.len() == 78 => r,
+        _ => return "could not decode the root key".into(),
+    };
+    let mut chain = [0u8; 32];
+    chain.copy_from_slice(&raw[13..45]);
+    let key = match U256::from_be_slice(&raw[46..78]) {
+        Some(k) => k,
+        None => return "could not read the root key".into(),
+    };
+    let root = k1::ExtKey { key, chain, depth: 0, parent_fp: [0; 4], child: 0 };
+    let hard = 0x8000_0000u32;
+    match root.derive_path(&[86 + hard, hard, hard, 0, 0]) {
+        Ok(leaf) => k1::p2tr_address(&leaf.public(), "bc"),
+        Err(e) => e,
+    }
 }

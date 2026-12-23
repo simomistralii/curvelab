@@ -67,7 +67,8 @@ fun HistoryScreen(model: AppModel) {
                 KeyValue(tr("answer", "réponse", "الجواب"), r.found?.toString() ?: if (r.capped) tr("capped, no answer", "plafonné, sans réponse", "بلغ الحد، بلا جواب") else tr("no answer", "sans réponse", "بلا جواب"))
                 Row {
                     TextButton(onClick = {
-                        ProofCard.share(context, r, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
+                        ProofCard.share(context, r, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}",
+                            model.lang.code)
                     }) { Text(tr("Share proof card", "Partager la fiche", "شارك بطاقة الإثبات")) }
                 }
             }

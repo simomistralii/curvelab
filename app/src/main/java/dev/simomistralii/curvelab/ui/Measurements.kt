@@ -53,7 +53,7 @@ fun MeasurementsScreen(model: AppModel) {
             var rounds = 0
             while (System.currentTimeMillis() - started < duration) {
                 if (job < 0) break
-                val r = Core.call(Native.OP_JOB_STEP, "job=${job}|budget=${32 * model.effort.threads}")
+                val r = Core.call(Native.OP_JOB_STEP, "job=${job}|budget=${model.effort.burst}|ms=${model.effort.sliceMs}")
                 runCatching { ops = JSONObject(r).optLong("ops") }
                 rounds++
                 if (rounds % 4 == 0) {

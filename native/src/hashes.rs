@@ -273,6 +273,97 @@ mod tests {
             "ddaf35a193617abacc417349ae20413112e6fa4e89a97ea20a9eeee64b55d39a2192992a274fc1a836ba3c23a3feebbd454d4423643ce80e2a9ac94fa54ca49f");
     }
 
+    /// The message-padding boundaries, where a length lands exactly on, just
+    /// below or just above the point at which an extra block is needed.
+    #[test]
+    fn sha256_padding_boundaries() {
+        assert_eq!(to_hex(&sha256(b"")),
+            "e3b0c44298fc1c149afbf4c8996fb92427ae41e4649b934ca495991b7852b855");
+        // 56 bytes: the length field no longer fits in the first block.
+        assert_eq!(to_hex(&sha256(b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq")),
+            "248d6a61d20638b8e5c026930c3e6039a33ce45964ff2167f6ecedd419db06c1");
+        // Lengths either side of every boundary must at least produce 32 bytes
+        // and differ from one another.
+        let mut seen = std::collections::HashSet::new();
+        for len in [54usize, 55, 56, 57, 63, 64, 65, 119, 120, 127, 128, 129] {
+            let msg = vec![b'a'; len];
+            let d = sha256(&msg);
+            assert!(seen.insert(d), "two lengths hashed the same at {}", len);
+        }
+    }
+
+    #[test]
+    fn sha512_padding_boundaries() {
+        assert_eq!(to_hex(&sha512(b"")),
+            "cf83e1357eefb8bdf1542850d66d8007d620e4050b5715dc83f4a921d36ce9ce47d0d13c5d85f2b0ff8318d2877eec2f63b931bd47417a81a538327af927da3e");
+        let mut seen = std::collections::HashSet::new();
+        for len in [110usize, 111, 112, 113, 127, 128, 129, 239, 240, 255, 256] {
+            let d = sha512(&vec![b'a'; len]);
+            assert!(seen.insert(d), "two lengths hashed the same at {}", len);
+        }
+    }
+
+    /// The rest of the RIPEMD-160 specification's own vector list.
+    #[test]
+    fn ripemd160_full_vector_list() {
+        let cases: [(&[u8], &str); 5] = [
+            (b"a", "0bdc9d2d256b3ee9daae347be6f4dc835a467ffe"),
+            (b"message digest", "5d0689ef49d2fae572b881b123a85ffa21595f36"),
+            (b"abcdefghijklmnopqrstuvwxyz", "f71c27109c692c1b56bbdceb5b9d2865b3708dbc"),
+            (b"abcdbcdecdefdefgefghfghighijhijkijkljklmklmnlmnomnopnopq",
+             "12a053384a9c0c88e405a06c27dcf49ada62eb2b"),
+            (b"ABCDEFGHIJKLMNOPQRSTUVWXYZabcdefghijklmnopqrstuvwxyz0123456789",
+             "b0e20b6e3116640286ed3a87a5713079b21f5189"),
+        ];
+        for (msg, want) in cases.iter() {
+            assert_eq!(&to_hex(&ripemd160(msg)), want, "{:?}", std::str::from_utf8(msg));
+        }
+    }
+
+    /// RFC 4231 cases 2, 3 and 6. Case 6 uses a key longer than the block, the
+    /// path where the key has to be hashed first.
+    #[test]
+    fn hmac_rfc4231_cases() {
+        assert_eq!(to_hex(&hmac_sha256(b"Jefe", b"what do ya want for nothing?")),
+            "5bdcc146bf60754e6a042426089575c75a003f089d2739839dec58b964ec3843");
+        assert_eq!(to_hex(&hmac_sha256(&[0xaa; 20], &[0xdd; 50])),
+            "773ea91e36800e46854db8ebd09181a72959098b3ef8c122d9635514ced565fe");
+        assert_eq!(to_hex(&hmac_sha256(&[0xaa; 131], b"Test Using Larger Than Block-Size Key - Hash Key First")),
+            "60e431591ee0b67f0d8a26aacbf5b77f8e0bc6213728c5140546040f0ee37f54");
+        assert_eq!(to_hex(&hmac_sha512(&[0x0b; 20], b"Hi There")),
+            "87aa7cdea5ef619d4ff0b4241a1d6cb02379f4e2ce4ec2787ad0b30545e17cdedaa833b7d6b8a702038b274eaea3f4e4be9d914eeb61f1702e696c203a126854");
+    }
+
+    /// A key exactly the block length, and one byte either side of it: the
+    /// boundary between padding the key and hashing it.
+    #[test]
+    fn hmac_key_length_boundaries() {
+        let msg = b"boundary";
+        let mut seen = std::collections::HashSet::new();
+        for len in [0usize, 1, 63, 64, 65] {
+            assert!(seen.insert(hmac_sha256(&vec![0x5a; len], msg)), "key length {}", len);
+        }
+        let mut seen = std::collections::HashSet::new();
+        for len in [0usize, 1, 127, 128, 129] {
+            assert!(seen.insert(hmac_sha512(&vec![0x5a; len], msg)), "key length {}", len);
+        }
+        // A key of exactly the block length is used as it stands, not hashed.
+        let k = vec![0x3c; 64];
+        assert_ne!(hmac_sha256(&k, msg), hmac_sha256(&sha256(&k), msg));
+        // One byte longer, and it is hashed first.
+        let k = vec![0x3c; 65];
+        assert_eq!(hmac_sha256(&k, msg), hmac_sha256(&sha256(&k), msg));
+    }
+
+    #[test]
+    fn hash160_is_ripemd_of_sha() {
+        let d = b"curve lab";
+        assert_eq!(hash160(d), ripemd160(&sha256(d)));
+        assert_eq!(sha256d(d), sha256(&sha256(d)));
+        assert_eq!(to_hex(&[]), "");
+        assert_eq!(to_hex(&[0x00, 0xff, 0x0a]), "00ff0a");
+    }
+
     #[test]
     fn ripemd160_vectors() {
         assert_eq!(to_hex(&ripemd160(b"")), "9c1185a5c5e9fc54612808977ee8f548b2258d31");
