@@ -2,8 +2,11 @@
 # Build the Rust core for arm64 and link the JNI shim into the APK's jniLibs.
 set -e
 cd "$(dirname "$0")"
-export RUSTUP_HOME=/tmp/toolchain/rustup CARGO_HOME=/tmp/toolchain/cargo
-export PATH=/tmp/toolchain/cargo/bin:$PATH
+# Use the sandbox toolchain when it is there; otherwise the ambient one (CI).
+if [ -x /tmp/toolchain/cargo/bin/cargo ]; then
+  export RUSTUP_HOME=/tmp/toolchain/rustup CARGO_HOME=/tmp/toolchain/cargo
+  export PATH=/tmp/toolchain/cargo/bin:$PATH
+fi
 SDK="${ANDROID_SDK_ROOT:-${ANDROID_HOME:-/tmp/toolchain/android-sdk}}"
 NDK="${ANDROID_NDK_HOME:-$(ls -d "$SDK"/ndk/* 2>/dev/null | sort -V | tail -1)}"
 if [ -z "$NDK" ] || [ ! -d "$NDK" ]; then
