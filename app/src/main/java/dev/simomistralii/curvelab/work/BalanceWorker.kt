@@ -19,6 +19,7 @@ class BalanceWorker(appContext: Context, params: WorkerParameters) : Worker(appC
         val store = Store(applicationContext)
         if (!store.esploraEnabled) return Result.success()
         val entries = store.load()
+        val previous = entries.associate { it.address to (it.balanceSats to it.txCount) }
         for (i in entries.indices) {
             val e = entries[i]
             val fetched: WatchEntry? = runCatching {
@@ -45,10 +46,41 @@ class BalanceWorker(appContext: Context, params: WorkerParameters) : Worker(appC
             if (fetched != null) entries[i] = fetched
         }
         store.save(entries)
+
+        // Alert only on a real change, and only while the lookup is on.
+        val changed = entries.filter { e ->
+            val before = previous[e.address] ?: return@filter false
+            before.first != e.balanceSats || before.second != e.txCount
+        }
+        if (changed.isNotEmpty()) notify(applicationContext, changed)
+
         return Result.success()
     }
 
     companion object {
+        private const val CHANNEL = "watchlist"
+
+        fun notify(context: Context, changed: List<dev.simomistralii.curvelab.data.WatchEntry>) {
+            val nm = context.getSystemService(Context.NOTIFICATION_SERVICE) as android.app.NotificationManager
+            if (android.os.Build.VERSION.SDK_INT >= android.os.Build.VERSION_CODES.O) {
+                nm.createNotificationChannel(
+                    android.app.NotificationChannel(CHANNEL, "Watchlist activity", android.app.NotificationManager.IMPORTANCE_DEFAULT)
+                )
+            }
+            val text = if (changed.size == 1)
+                "${changed.first().name.ifBlank { changed.first().address.take(12) }} changed"
+            else "${changed.size} watched addresses changed"
+            val n = androidx.core.app.NotificationCompat.Builder(context, CHANNEL)
+                .setContentTitle("Watchlist activity")
+                .setContentText("$text. Checked by the system scheduler, so this can lag by 15 minutes or more.")
+                .setStyle(androidx.core.app.NotificationCompat.BigTextStyle()
+                    .bigText("$text.\n\nChecked by the system scheduler, so this can lag by 15 minutes or more, and later when the phone is idle."))
+                .setSmallIcon(android.R.drawable.stat_notify_sync)
+                .setAutoCancel(true)
+                .build()
+            nm.notify(7, n)
+        }
+
         fun schedule(context: Context) {
             val req = PeriodicWorkRequestBuilder<BalanceWorker>(15, TimeUnit.MINUTES)
                 .setConstraints(Constraints.Builder()

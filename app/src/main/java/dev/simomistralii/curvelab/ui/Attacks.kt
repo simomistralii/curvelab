@@ -41,7 +41,11 @@ fun AttacksScreen(model: AppModel) {
                 table = o.optInt("table")
                 if (!o.isNull("found")) found = o.optLong("found")
                 elapsed = System.currentTimeMillis() - start
-                if (o.optBoolean("done")) running = false
+                if (o.optBoolean("done")) {
+                    running = false
+                    model.addRun(kind, bits, order, ops.toLong(), System.currentTimeMillis() - start,
+                        found, model.effort.label, found == null)
+                }
             }
             delay(16)
         }

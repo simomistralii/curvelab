@@ -386,6 +386,110 @@ pub fn double_sha_hex(data: &[u8]) -> String { crate::hashes::to_hex(&sha256d(da
 
 pub fn single_sha_hex(data: &[u8]) -> String { crate::hashes::to_hex(&sha256(data)) }
 
+
+// ---------------------------- extended public keys -------------------------
+
+const XPUB_MAIN: [u8; 4] = [0x04, 0x88, 0xB2, 0x1E];
+const XPRV_MAIN: [u8; 4] = [0x04, 0x88, 0xAD, 0xE4];
+const XPUB_TEST: [u8; 4] = [0x04, 0x35, 0x87, 0xCF];
+const XPRV_TEST: [u8; 4] = [0x04, 0x35, 0x83, 0x94];
+
+pub struct ExtPub {
+    pub point: Affine,
+    pub chain: [u8; 32],
+    pub depth: u8,
+    pub parent_fp: [u8; 4],
+    pub child: u32,
+    pub testnet: bool,
+}
+
+pub enum ParsedKey {
+    Public(ExtPub),
+    /// A private extended key. Deliberately never usable by the explorer.
+    Private(u8),
+}
+
+pub fn parse_extended(s: &str) -> Result<ParsedKey, String> {
+    let raw = crate::codec::base58check_decode(s)?;
+    if raw.len() != 78 { return Err(format!("extended key is {} bytes, expected 78", raw.len())); }
+    let version: [u8; 4] = [raw[0], raw[1], raw[2], raw[3]];
+    let testnet = version == XPUB_TEST || version == XPRV_TEST;
+    if version == XPRV_MAIN || version == XPRV_TEST {
+        return Ok(ParsedKey::Private(raw[45]));
+    }
+    if version != XPUB_MAIN && version != XPUB_TEST {
+        return Err("not an extended key: the version bytes match neither xpub nor xprv".into());
+    }
+    let mut chain = [0u8; 32];
+    chain.copy_from_slice(&raw[13..45]);
+    let point = decode(&raw[45..78])?;
+    let mut fp = [0u8; 4];
+    fp.copy_from_slice(&raw[5..9]);
+    let child = u32::from_be_bytes([raw[9], raw[10], raw[11], raw[12]]);
+    Ok(ParsedKey::Public(ExtPub { point, chain, depth: raw[4], parent_fp: fp, child, testnet }))
+}
+
+impl ExtPub {
+    pub fn fingerprint(&self) -> [u8; 4] {
+        let h = hash160_compressed(&self.point);
+        [h[0], h[1], h[2], h[3]]
+    }
+
+    /// Non-hardened public derivation: child = parent + IL*G.
+    /// Hardened indices are impossible from a public key, which is the whole
+    /// point of hardened derivation.
+    pub fn derive_child(&self, index: u32) -> Result<ExtPub, String> {
+        if index >= 0x8000_0000 {
+            return Err("hardened derivation needs the private key, which this app will not take".into());
+        }
+        let mut data = Vec::with_capacity(37);
+        data.extend_from_slice(&encode_compressed(&self.point));
+        data.extend_from_slice(&index.to_be_bytes());
+        let i = hmac_sha512(&self.chain, &data);
+        let il = U256::from_be_slice(&i[..32]).ok_or("bad tweak")?;
+        if !il.lt(&u256::n()) { return Err("invalid child (tweak above the group order)".into()); }
+        let tweak_point = scalar_mul(&il, &g());
+        let child_point = add(&self.point, &tweak_point);
+        if child_point.inf { return Err("invalid child (point at infinity)".into()); }
+        let mut chain = [0u8; 32];
+        chain.copy_from_slice(&i[32..]);
+        Ok(ExtPub {
+            point: child_point,
+            chain,
+            depth: self.depth.wrapping_add(1),
+            parent_fp: self.fingerprint(),
+            child: index,
+            testnet: self.testnet,
+        })
+    }
+
+    pub fn derive_path(&self, path: &[u32]) -> Result<ExtPub, String> {
+        let mut cur = ExtPub { point: self.point, chain: self.chain, depth: self.depth,
+                               parent_fp: self.parent_fp, child: self.child, testnet: self.testnet };
+        for &i in path { cur = cur.derive_child(i)?; }
+        Ok(cur)
+    }
+
+    pub fn serialize(&self) -> String {
+        let mut v = Vec::with_capacity(78);
+        v.extend_from_slice(if self.testnet { &XPUB_TEST } else { &XPUB_MAIN });
+        v.push(self.depth);
+        v.extend_from_slice(&self.parent_fp);
+        v.extend_from_slice(&self.child.to_be_bytes());
+        v.extend_from_slice(&self.chain);
+        v.extend_from_slice(&encode_compressed(&self.point));
+        crate::codec::base58check_encode(&v)
+    }
+
+    pub fn p2wpkh(&self) -> String {
+        p2wpkh_address(&self.point, if self.testnet { "tb" } else { "bc" })
+    }
+    pub fn p2pkh(&self) -> String { p2pkh_address(&self.point, self.testnet) }
+    pub fn p2tr(&self) -> String {
+        p2tr_address(&self.point, if self.testnet { "tb" } else { "bc" })
+    }
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -432,6 +536,32 @@ mod tests {
         let m = master_from_seed(&seed[16..]).unwrap();
         assert_eq!(m.serialize_private(),
             "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi");
+    }
+
+    #[test]
+    fn bip32_public_derivation_vector1() {
+        // xpub at m/0'/1/2' from BIP-32 test vector 1
+        let k = match parse_extended("xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5").unwrap() {
+            ParsedKey::Public(p) => p,
+            _ => panic!("expected a public key"),
+        };
+        let two = k.derive_child(2).unwrap();
+        assert_eq!(two.serialize(),
+            "xpub6FHa3pjLCk84BayeJxFW2SP4XRrFd1JYnxeLeU8EqN3vDfZmbqBqaGJAyiLjTAwm6ZLRQUMv1ZACTj37sR62cfN7fe5JnJ7dh8zL4fiyLHV");
+        let last = two.derive_child(1_000_000_000).unwrap();
+        assert_eq!(last.serialize(),
+            "xpub6H1LXWLaKsWFhvm6RVpEL9P4KfRZSW7abD2ttkWP3SSQvnyA8FSVqNTEcYFgJS2UaFcxupHiYkro49S8yGasTvXEYBVPamhGW6cFJodrTHy");
+    }
+
+    #[test]
+    fn bip32_refuses_private_keys_and_hardened() {
+        let prv = "xprv9s21ZrQH143K3QTDL4LXw2F7HEK3wJUD2nW2nRk4stbPy6cq3jPPqjiChkVvvNKmPGJxWUtg6LnF5kejMRNNU3TGtRBeJgk33yuGBxrMPHi";
+        assert!(matches!(parse_extended(prv).unwrap(), ParsedKey::Private(_)));
+        let k = match parse_extended("xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5").unwrap() {
+            ParsedKey::Public(p) => p,
+            _ => panic!(),
+        };
+        assert!(k.derive_child(0x8000_0000).is_err());
     }
 
     #[test]

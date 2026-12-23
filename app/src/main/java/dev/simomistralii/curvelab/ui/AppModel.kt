@@ -7,6 +7,10 @@ import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import dev.simomistralii.curvelab.data.AddressInfo
 import dev.simomistralii.curvelab.data.Effort
+import dev.simomistralii.curvelab.data.Measurement
+import dev.simomistralii.curvelab.data.MeasurementStore
+import dev.simomistralii.curvelab.data.RunHistory
+import dev.simomistralii.curvelab.data.RunRecord
 import dev.simomistralii.curvelab.data.Store
 import dev.simomistralii.curvelab.data.WatchEntry
 import dev.simomistralii.curvelab.data.inspectJson
@@ -16,6 +20,10 @@ import dev.simomistralii.curvelab.core.Native
 class AppModel(context: Context) {
     val store = Store(context.applicationContext)
     val watchlist = mutableStateListOf<WatchEntry>()
+    val runs = mutableStateListOf<RunRecord>()
+    private val history = RunHistory(context.applicationContext)
+    private val measurementStore = MeasurementStore(context.applicationContext)
+    val measurementList = mutableStateListOf<Measurement>()
 
     var effort by mutableStateOf(store.effort)
         private set
@@ -25,7 +33,11 @@ class AppModel(context: Context) {
         private set
     var lastResult by mutableStateOf<AddressInfo?>(null)
 
-    init { watchlist.addAll(store.load()) }
+    init {
+        watchlist.addAll(store.load())
+        runs.addAll(history.load())
+        measurementList.addAll(measurementStore.load())
+    }
 
     fun chooseEffort(e: Effort) { effort = e; store.effort = e }
     fun toggleEsplora(on: Boolean) { esploraEnabled = on; store.esploraEnabled = on }
@@ -55,4 +67,28 @@ class AppModel(context: Context) {
         persist()
     }
     fun exportTo(): String = store.exportText(watchlist)
+
+    fun addRun(kind: String, bits: Int, order: Long, ops: Long, ms: Long, found: Long?, effort: String, capped: Boolean) {
+        val r = RunRecord(
+            id = "run-${System.currentTimeMillis()}-${runs.size}",
+            at = System.currentTimeMillis(), kind = kind, bits = bits, order = order,
+            ops = ops, elapsedMs = ms, found = found, tableSize = 0, effort = effort, capped = capped,
+        )
+        runs.add(0, r)
+        history.save(runs)
+    }
+
+    val measurements: List<Measurement> get() = measurementList
+
+    fun addMeasurement(m: Measurement) {
+        measurementList.add(0, m)
+        measurementStore.save(measurementList)
+    }
+
+    fun exportMeasurements(): String = measurementStore.exportText(measurementList)
+
+    fun measuredFor(effort: String): Measurement? = measurementList.firstOrNull { it.effort == effort }
+
+    fun clearRuns() { runs.clear(); history.save(runs) }
+    fun exportRuns(): String = history.exportText(runs)
 }

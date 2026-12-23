@@ -21,6 +21,8 @@ object Native {
     const val OP_JOB_CANCEL = 6
     const val OP_TIMING_NEW = 7
     const val OP_ENGINE = 8
+    const val OP_XPUB_PARSE = 9
+    const val OP_XPUB_DERIVE = 10
 
     @JvmStatic private external fun nativeCall(op: Int, input: String): String
 

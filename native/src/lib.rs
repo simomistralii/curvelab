@@ -246,6 +246,68 @@ pub fn dispatch(op: i32, input: &str) -> String {
             format!("{{\"ok\":true,\"job\":{},\"samples\":{}}}", id, samples)
         }
         8 => "{\"ok\":true,\"engine\":\"secp256k1-rust\"}".to_string(),
+        9 => {
+            // parse an extended key: public only, private refused with a reason
+            let kv = parse_kv(input);
+            let key = field(&kv, "key").unwrap_or("");
+            match k1::parse_extended(key) {
+                Ok(k1::ParsedKey::Public(p)) => format!(
+                    "{{\"ok\":true,\"network\":\"{}\",\"depth\":{},\"child\":{},\"fingerprint\":\"{}\",\"chain\":\"{}\",\"pubkey\":\"{}\",\"p2wpkh\":\"{}\",\"p2pkh\":\"{}\",\"p2tr\":\"{}\"}}",
+                    if p.testnet { "testnet" } else { "mainnet" },
+                    p.depth, p.child,
+                    crate::hashes::to_hex(&p.fingerprint()),
+                    crate::hashes::to_hex(&p.chain),
+                    k1::compressed_hex(&p.point),
+                    p.p2wpkh(), p.p2pkh(), p.p2tr()
+                ),
+                Ok(k1::ParsedKey::Private(_)) => "{\"ok\":false,\"error\":\"That is an extended private key (xprv). Curve Lab will not take one: a private key on a phone is the habit this app is meant to argue against. Use the matching xpub.\"}".to_string(),
+                Err(e) => format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&e)),
+            }
+        }
+        10 => {
+            // derive a path and list children: key=...|path=0/1/2|count=6
+            let kv = parse_kv(input);
+            let key = field(&kv, "key").unwrap_or("");
+            let path_str = field(&kv, "path").unwrap_or("");
+            let count = field(&kv, "count").and_then(|s| s.parse::<u32>().ok()).unwrap_or(6);
+            let root = match k1::parse_extended(key) {
+                Ok(k1::ParsedKey::Public(p)) => p,
+                Ok(k1::ParsedKey::Private(_)) => return "{\"ok\":false,\"error\":\"extended private keys are refused\"}".into(),
+                Err(e) => return format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&e)),
+            };
+            let mut path: Vec<u32> = Vec::new();
+            if !path_str.is_empty() {
+                for part in path_str.split('/') {
+                    let t = part.trim().trim_end_matches(['h', 'H', '\'']);
+                    if t.is_empty() || t == "m" { continue; }
+                    let idx: u32 = match t.parse() { Ok(v) => v, Err(_) => return "{\"ok\":false,\"error\":\"bad path\"}".into() };
+                    if part.ends_with('h') || part.ends_with('H') || part.ends_with('\'') {
+                        return "{\"ok\":false,\"error\":\"Hardened steps need the private key, which this app will not take.\"}".into();
+                    }
+                    path.push(idx);
+                }
+            }
+            let leaf = match root.derive_path(&path) {
+                Ok(l) => l,
+                Err(e) => return format!("{{\"ok\":false,\"error\":\"{}\"}}", json_escape(&e)),
+            };
+            let mut children = Vec::new();
+            for i in 0..count {
+                match leaf.derive_child(i) {
+                    Ok(c) => children.push(format!(
+                        "{{\"index\":{},\"pubkey\":\"{}\",\"p2wpkh\":\"{}\",\"p2pkh\":\"{}\"}}",
+                        i, k1::compressed_hex(&c.point), c.p2wpkh(), c.p2pkh())),
+                    Err(e) => children.push(format!(
+                        "{{\"index\":{},\"error\":\"{}\"}}", i, json_escape(&e))),
+                }
+            }
+            format!(
+                "{{\"ok\":true,\"path\":\"{}\",\"xpub\":\"{}\",\"depth\":{},\"pubkey\":\"{}\",\"p2wpkh\":\"{}\",\"p2pkh\":\"{}\",\"p2tr\":\"{}\",\"children\":[{}]}}",
+                json_escape(if path_str.is_empty() { "root" } else { path_str }),
+                leaf.serialize(), leaf.depth, k1::compressed_hex(&leaf.point),
+                leaf.p2wpkh(), leaf.p2pkh(), leaf.p2tr(), children.join(",")
+            )
+        }
         _ => "{\"ok\":false,\"error\":\"unknown op\"}".to_string(),
     }
 }

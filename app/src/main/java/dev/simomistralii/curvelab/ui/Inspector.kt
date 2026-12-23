@@ -79,10 +79,57 @@ fun InspectorScreen(model: AppModel, initialAddress: String = "") {
             }
         }
 
+        result?.takeIf { it.ok }?.let { info -> QuantumPanel(info) }
+
         HonestyCard(
             "Scanning is not wired in this build",
             "Paste works; camera scanning needs a QR decoder that is not part of this build yet. " +
                 "The address is decoded on the device, so the inspector works with the network off."
         )
+    }
+}
+
+
+@Composable
+private fun QuantumPanel(info: AddressInfo) {
+    val keyBased = info.kind == "P2PKH" || info.kind == "P2WPKH" || info.kind == "P2TR"
+    Panel(accent = Violet) {
+        SectionTitle("Under a quantum adversary")
+        Text(
+            if (keyBased)
+                "This address commits to a public key. Once that key is on chain, an adversary with a " +
+                    "large enough fault-tolerant quantum computer could run Shor's algorithm against it " +
+                    "and derive the private key. Until the key is revealed, the hash is the only thing " +
+                    "standing in the way."
+            else
+                "This address commits to a script hash, not a key. What a quantum adversary could do " +
+                    "depends entirely on the script, which the address does not reveal; this app will not " +
+                    "guess at it.",
+            style = MaterialTheme.typography.bodySmall, color = Paper
+        )
+        Spacer(Modifier.height(10.dp))
+        Label("What the proposed output type changes")
+        Text(
+            "Note 000011 of Anthropic's crypto-notes examines a design by Antoine Poinsot and nine " +
+                "collaborators: an output that is a Merkle root over leaves, with an everyday ECC leaf " +
+                "and a permanent post-quantum leaf using SHRINCS, a hash-based scheme built on SHA-256. " +
+                "A later soft fork could then disable the ECC leaves without confiscating anything, " +
+                "because every owner keeps the backup leaf. A stateless SHRINCS signature costs 5,777 " +
+                "bytes, which is why the same note puts a block at roughly 300 payments through backups " +
+                "against 4,700 Taproot payments today.",
+            style = MaterialTheme.typography.bodySmall, color = Paper
+        )
+        Spacer(Modifier.height(10.dp))
+        Label("Assumptions, stated rather than hidden")
+        Text(
+            "1. That a cryptographically relevant quantum computer exists. None is known to. " +
+                "2. That the design above is a proposal, not consensus; nothing on chain uses it yet. " +
+                "3. That the numbers quoted are the note's, not measurements of ours. " +
+                "This app gives no timeline and no confidence figure, because it cannot support one.",
+            style = MaterialTheme.typography.bodySmall, color = Paper.copy(alpha = 0.85f)
+        )
+        Spacer(Modifier.height(6.dp))
+        Mono("source: crypto-notes note 000011 (github.com/anthropics/crypto-notes)", 10,
+            MaterialTheme.colorScheme.onSurfaceVariant)
     }
 }
