@@ -38,7 +38,7 @@ jobs:
       - name: Build the native core
         run: ./build-native.sh
       - name: Assemble
-        run: ./gradlew assembleDebug --no-daemon
+        run: ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
       - uses: actions/upload-artifact@v4
         with:
           name: curvelab-debug-apk
@@ -84,7 +84,7 @@ jobs:
       - name: Assemble release
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon
+        run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
       - name: Report signing state
         run: |
           if [ -f .signing/curvelab-release.jks ]; then
