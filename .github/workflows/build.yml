@@ -134,8 +134,18 @@ jobs:
           APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
           ASSET="curvelab-${VERSION}-release.apk"
           cp "$APK" "$ASSET"
-          gh release create "$TAG" "$ASSET" \
-            --title "Curve Lab ${VERSION}" \
-            --notes-file "$NOTES"
+          # A tag can arrive two ways. Pushed on its own, no release exists yet
+          # and this creates one. Created through the Releases page, the release
+          # is already there and creating it again would fail, so the APK and
+          # the notes are put onto the one that exists. Either way the page ends
+          # up with the same release, notes and asset.
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Curve Lab ${VERSION}" --notes-file "$NOTES"
+            gh release upload "$TAG" "$ASSET" --clobber
+          else
+            gh release create "$TAG" "$ASSET" \
+              --title "Curve Lab ${VERSION}" \
+              --notes-file "$NOTES"
+          fi
           gh release view "$TAG" --json assets,url \
             --jq '"published \(.url) with \(.assets | map(.name) | join(", "))"' 
