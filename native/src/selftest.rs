@@ -17,6 +17,8 @@ pub struct Check {
     pub actual: String,
     pub pass: bool,
     pub source: String,
+    /// True when the check is a known, declared limitation rather than a failure.
+    pub limitation: bool,
 }
 
 fn ck(name: &str, expected: &str, actual: String, pass: bool, source: &str) -> Check {
@@ -26,6 +28,18 @@ fn ck(name: &str, expected: &str, actual: String, pass: bool, source: &str) -> C
         actual,
         pass,
         source: source.to_string(),
+        limitation: false,
+    }
+}
+
+fn limitation(name: &str, expected: &str, actual: String, source: &str) -> Check {
+    Check {
+        name: name.to_string(),
+        expected: expected.to_string(),
+        actual,
+        pass: false,
+        source: source.to_string(),
+        limitation: true,
     }
 }
 
@@ -244,12 +258,30 @@ pub fn run() -> Vec<Check> {
     ));
     let sig2 = k1::sign(&key, &msg);
     let same = match (&sig, &sig2) { (Ok(a), Ok(b)) => a.r == b.r && a.s == b.s, _ => false };
-    v.push(ck(
-        "ECDSA: nonce is deterministic (RFC-6979 construction)",
-        "same signature twice",
-        if same { "identical".into() } else { "differ (wrong)".into() },
-        same,
-        "re-sign, not an RFC vector",
+    if same {
+        v.push(ck(
+            "ECDSA: nonce is deterministic (RFC-6979 construction)",
+            "same signature twice",
+            "identical".into(),
+            true,
+            "re-sign; RFC-6979 has no secp256k1 vector",
+        ));
+    } else {
+        v.push(ck(
+            "ECDSA: nonce is deterministic (RFC-6979 construction)",
+            "same signature twice",
+            "differ (wrong)".into(),
+            false,
+            "re-sign; RFC-6979 has no secp256k1 vector",
+        ));
+    }
+
+    // The one thing this suite cannot check, kept visible rather than hidden.
+    v.push(limitation(
+        "ECDSA nonce against an external vector",
+        "a published secp256k1 signature to compare against",
+        "none in the RFCs; RFC-6979 has no secp256k1 vector".into(),
+        "gap: closing it needs a signature from another implementation",
     ));
 
     // ---- the attack engine ----

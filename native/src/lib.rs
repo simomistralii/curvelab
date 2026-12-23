@@ -131,16 +131,20 @@ pub fn dispatch(op: i32, input: &str) -> String {
             // selftest
             let checks = selftest::run();
             let passed = checks.iter().filter(|c| c.pass).count();
+            let limits = checks.iter().filter(|c| c.limitation).count();
             let items: Vec<String> = checks
                 .iter()
                 .map(|c| {
+                    let status = if c.pass { "pass" } else if c.limitation { "limitation" } else { "fail" };
                     format!(
-                        "{{\"name\":\"{}\",\"expected\":\"{}\",\"actual\":\"{}\",\"pass\":{},\"source\":\"{}\"}}",
-                        json_escape(&c.name), json_escape(&c.expected), json_escape(&c.actual), c.pass, json_escape(&c.source)
+                        "{{\"name\":\"{}\",\"expected\":\"{}\",\"actual\":\"{}\",\"pass\":{},\"status\":\"{}\",\"source\":\"{}\"}}",
+                        json_escape(&c.name), json_escape(&c.expected), json_escape(&c.actual),
+                        c.pass, status, json_escape(&c.source)
                     )
                 })
                 .collect();
-            format!("{{\"passed\":{},\"total\":{},\"checks\":[{}]}}", passed, checks.len(), items.join(","))
+            format!("{{\"passed\":{},\"total\":{},\"limitations\":{},\"checks\":[{}]}}",
+                passed, checks.len(), limits, items.join(","))
         }
         2 => {
             // curve points for the visualiser
@@ -301,7 +305,7 @@ mod tests {
     #[test]
     fn selftest_all_pass() {
         let checks = selftest::run();
-        let failed: Vec<String> = checks.iter().filter(|c| !c.pass).map(|c| c.name.clone()).collect();
+        let failed: Vec<String> = checks.iter().filter(|c| !c.pass && !c.limitation).map(|c| c.name.clone()).collect();
         assert!(failed.is_empty(), "failed: {:?}", failed);
         assert!(checks.len() >= 20, "expected a full vector suite, got {}", checks.len());
     }

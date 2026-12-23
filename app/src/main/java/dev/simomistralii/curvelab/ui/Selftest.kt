@@ -11,7 +11,7 @@ import dev.simomistralii.curvelab.core.Core
 import dev.simomistralii.curvelab.core.Native
 import org.json.JSONObject
 
-private data class Check(val name: String, val expected: String, val actual: String, val pass: Boolean, val source: String)
+private data class Check(val name: String, val expected: String, val actual: String, val pass: Boolean, val status: String, val source: String)
 
 @Composable
 fun SelftestScreen(model: AppModel) {
@@ -27,7 +27,9 @@ fun SelftestScreen(model: AppModel) {
             val arr = o.getJSONArray("checks")
             checks = (0 until arr.length()).map { i ->
                 val c = arr.getJSONObject(i)
-                Check(c.getString("name"), c.getString("expected"), c.getString("actual"), c.getBoolean("pass"), c.getString("source"))
+                Check(c.getString("name"), c.getString("expected"), c.getString("actual"),
+                    c.getBoolean("pass"), c.optString("status", if (c.getBoolean("pass")) "pass" else "fail"),
+                    c.getString("source"))
             }
         }
     }
@@ -39,12 +41,14 @@ fun SelftestScreen(model: AppModel) {
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         checks.forEach { c ->
-            Panel(accent = if (c.pass) Mint else Rose) {
+            val accent = when (c.status) { "pass" -> Mint; "limitation" -> Amber; else -> Rose }
+            Panel(accent = accent) {
                 Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
                     Text(c.name, style = MaterialTheme.typography.titleSmall, color = Paper,
                         modifier = Modifier.weight(1f))
-                    Text(if (c.pass) "pass" else "FAIL", color = if (c.pass) Mint else Rose,
-                        style = MaterialTheme.typography.labelLarge)
+                    Text(
+                        when (c.status) { "pass" -> "pass"; "limitation" -> "not checked"; else -> "FAIL" },
+                        color = accent, style = MaterialTheme.typography.labelLarge)
                 }
                 Spacer(Modifier.height(4.dp))
                 Label("expected  ${c.expected}")

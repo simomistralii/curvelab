@@ -89,12 +89,13 @@ fun AttacksScreen(model: AppModel) {
         }
 
         Panel {
-            SectionTitle("Measured", "${ops} group ops")
-            KeyValue("curve order", order.toString())
-            KeyValue("theory 2·sqrt(n)", String.format("%.0f", theory))
-            KeyValue("table", table.toString())
-            KeyValue("elapsed", "$elapsed ms")
-            KeyValue("found k", found?.toString() ?: if (running) "searching" else "not yet")
+            SectionTitle("Measured", if (job >= 0) "$ops group ops" else "not started")
+            val started = job >= 0
+            KeyValue("curve order", if (started) order.toString() else "—")
+            KeyValue("theory 2·sqrt(n)", if (started) String.format("%.0f", theory) else "—")
+            KeyValue("table", if (started) table.toString() else "—")
+            KeyValue("elapsed", if (started) "$elapsed ms" else "—")
+            KeyValue("found k", found?.toString() ?: if (running) "searching" else if (job >= 0) "not found" else "—")
         }
 
         HonestyCard(

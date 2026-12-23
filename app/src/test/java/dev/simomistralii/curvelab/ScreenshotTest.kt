@@ -85,24 +85,10 @@ class ScreenshotTest {
                 })
             }
         }
-        val selftest = JSONObject().apply {
-            put("passed", 24); put("total", 25)
-            put("checks", JSONArray().apply {
-                listOf(
-                    Triple("SHA-256 of \"abc\"", "ba7816bf...15ad", true),
-                    Triple("BIP-32 vector 1: master key", "xprv9s21ZrQH...rMPHi", true),
-                    Triple("P2WPKH address of the key 1", "bc1qw508d6...v8f3t4", true),
-                    Triple("ECDSA: signature is low-S", "s = 5f2c...9a11", true),
-                    Triple("BIP-350: v1 with a bech32 checksum is rejected", "must use bech32m", true),
-                    Triple("ECDSA nonce vs RFC vector", "no external vector yet", false),
-                ).forEach { (name, actual, pass) ->
-                    put(JSONObject().apply {
-                        put("name", name); put("expected", "published"); put("actual", actual)
-                        put("pass", pass); put("source", if (pass) "BIP-32" else "gap")
-                    })
-                }
-            })
-        }
+        // The real output of the Rust core, dumped by /tmp/bench --bin dump.
+        val selftest = JSONObject(
+            javaClass.classLoader!!.getResourceAsStream("selftest.json")!!.readBytes().decodeToString()
+        )
         val inspect = JSONObject().apply {
             put("ok", true); put("kind", "P2WPKH"); put("network", "mainnet")
             put("payload", "751e76e8199196d454941c45d1b3a323f1433bd6")
@@ -149,7 +135,7 @@ class ScreenshotTest {
     }
 
     @Test fun inspector() = shoot("01-inspector") { InspectorScreen(AppModel(ApplicationProvider.getApplicationContext()), initialAddress = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4") }
-    @Test fun visualiser() = shoot("02-visualiser") { VisualiserScreen(AppModel(ApplicationProvider.getApplicationContext())) }
+    @Test fun visualiser() = shoot("02-visualiser") { VisualiserScreen(AppModel(ApplicationProvider.getApplicationContext()), initialStep = 4) }
     @Test fun attacks() = shoot("03-attacks") { AttacksScreen(AppModel(ApplicationProvider.getApplicationContext())) }
     @Test fun watchlist() = shoot("04-watchlist") { WatchlistScreen(AppModel(ApplicationProvider.getApplicationContext())) }
     @Test fun selftest() = shoot("05-selftest") { SelftestScreen(AppModel(ApplicationProvider.getApplicationContext())) }
