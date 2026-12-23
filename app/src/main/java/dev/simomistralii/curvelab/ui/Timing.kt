@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -94,13 +96,13 @@ fun TimingScreen(model: AppModel) {
         Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(tr("Timing", "Temps d'exécution", "قياس الزمن"),
-            style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(
+        ScreenHeader(
+            Icons.Filled.Timer,
+            tr("Timing", "Temps d'exécution", "قياس الزمن"),
             tr("Four classes of the same operation, measured together, cropped, and repeated. Two of the four are controls, so a null result can be told apart from a broken measurement.",
                 "Quatre classes de la même opération, mesurées ensemble, rognées, puis répétées. Deux des quatre sont des témoins, donc un résultat nul se distingue d'une mesure cassée.",
                 "أربعة أصناف من العملية نفسها، تُقاس معًا وتُقلَّم ثم تُكرَّر. واثنان منها ضابطان، فتُميَّز النتيجة الصفرية عن القياس المعطوب."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+            Violet
         )
 
         ChipRow(tr("repetitions", "répétitions", "التكرارات")) {

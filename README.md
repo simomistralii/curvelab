@@ -31,7 +31,7 @@ on, and it names the server it would use.
 | Inspector | Decodes Base58Check, Bech32 and Bech32m addresses into type, network, payload, scriptPubKey and what can spend them. Pastes or scans. |
 | Scan | Reads a QR code with an embedded decoder, no Play Services, and keeps reading: point it at another code and the answer changes. |
 | Curve | Draws y² = x³ + 7 mod 97, a curve of prime order 79, and steps through every doubling and addition of k·G with the intermediate points. |
-| Attacks | Brute force, baby-step giant-step and Pollard's kangaroo from 8 to 63 bits, stepped so the work is visible, with the engine's own cost estimate beside what it measured. Keeps running with the screen closed. |
+| Attacks | Brute force, baby-step giant-step and Pollard's kangaroo, stepped so the work is visible, with the engine's own cost estimate beside what it measured. Keeps running with the screen closed. The slider runs to 256 bits: up to 63 it runs, and past that it quotes what the size would cost at the rate your own phone reached, and refuses to start. |
 | Race | The same instance solved three ways, timed the same way, which declines to rank two runs within 5% of each other. |
 | The wall | Your measured operation count and 2^128 on one log axis. |
 | Watchlist | A local list of addresses: add, rename, delete, inspect as a set, export and import. An optional balance lookup, off by default, through an Esplora server you choose. |
@@ -58,6 +58,12 @@ operations. The searches here finish because the curves are 8 to 63 bits. The
 engine refuses a larger size with an error naming its range instead of handing
 back a smaller curve, and the Attacks screen prints the gap in the same units it
 just measured.
+
+**The slider reaches 256 bits, and nothing above 63 runs.** A size past the
+ceiling is quoted, not attempted: the screen shows the operations the same
+formula gives for that size and divides them by the rate your phone actually
+reached. Dividing a number by a speed is arithmetic, not a measurement, and the
+screen says so where it shows it.
 
 **63 bits is the ceiling, and it is a real wall, not a setting.** Each extra bit
 doubles brute force and multiplies the square-root methods by about 1.41. On a
@@ -126,7 +132,7 @@ library from the source next to it instead of running a binary of unknown age.
 ## Tests
 
 ```sh
-cd native && cargo test        # 109 tests, the full vector suite the Selftest screen shows
+cd native && cargo test        # 112 tests, the full vector suite the Selftest screen shows
 ./gradlew :app:testDebugUnitTest   # renders every screen into screenshots/
 ```
 

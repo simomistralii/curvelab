@@ -91,9 +91,23 @@ class Store(context: Context) {
         get() = prefs.getBoolean("dark", true)
         set(v) { prefs.edit().putBoolean("dark", v).apply() }
 
+    /**
+     * The interface language.
+     *
+     * It was hard-coded to English until someone opened the dialog and changed
+     * it, so a phone set to French or Arabic still started in English and the
+     * app looked like it had no translations at all. With nothing stored, the
+     * device's own language decides, and only the three the app is written in
+     * are offered.
+     */
     var lang: String
-        get() = prefs.getString("lang", "en")!!
+        get() = prefs.getString("lang", null) ?: deviceLang()
         set(v) { prefs.edit().putString("lang", v).apply() }
+
+    private fun deviceLang(): String {
+        val tag = java.util.Locale.getDefault().language.lowercase(java.util.Locale.ROOT)
+        return if (tag == "fr" || tag == "ar") tag else "en"
+    }
 
     var esploraEnabled: Boolean
         get() = prefs.getBoolean("esplora", false)

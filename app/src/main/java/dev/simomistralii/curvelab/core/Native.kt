@@ -40,6 +40,14 @@ object Native {
     const val MAX_SCAN = 100
 
     /**
+     * What a size would cost, for any size, including the ones no engine will
+     * ever run. [MAX_BITS] is where a run stops; this is how far the question
+     * can still be asked, and 256 is the size the whole app is really about.
+     */
+    const val OP_COST = 18
+    const val MAX_QUOTED_BITS = 256
+
+    /**
      * The interval sizes the attack engine carries, mirroring MIN_BITS and
      * MAX_BITS in native/src/toy.rs. Op 4 returns both in its answer and refuses
      * anything outside them, so these are for drawing the control, not for

@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -35,12 +37,13 @@ fun InspectorScreen(model: AppModel, initialAddress: String = "") {
         Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(tr("Address inspector", "Inspecteur d'adresses", "فاحص العناوين"),
-            style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(tr("Decoded locally. Nothing leaves the phone.",
+        ScreenHeader(
+            Icons.Filled.Search,
+            tr("Address inspector", "Inspecteur d'adresses", "فاحص العناوين"),
+            tr("Decoded locally. Nothing leaves the phone.",
                 "Décodé sur l'appareil. Rien ne quitte le téléphone.",
-                "يُفكّ الترميز على الجهاز. لا شيء يغادر هاتفك."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                "يُفكّ الترميز على الجهاز. لا شيء يغادر هاتفك.")
+        )
 
         OutlinedTextField(
             value = text,

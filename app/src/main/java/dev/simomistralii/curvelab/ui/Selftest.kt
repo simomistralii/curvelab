@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -98,13 +99,12 @@ fun SelftestScreen(model: AppModel) {
         Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
-        Text(tr("Selftest", "Autotest", "اختبار ذاتي"),
-            style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(
+        ScreenHeader(
+            Icons.Filled.CheckCircle,
+            tr("Selftest", "Autotest", "اختبار ذاتي"),
             tr("$passed of $total known-answer checks pass. Each result is recomputed on the device, not cached.",
                 "$passed sur $total tests à réponse connue passent. Chaque résultat est recalculé sur l'appareil, pas mis en cache.",
-                "$passed من $total اختبارًا بمخرجات معروفة تنجح. وكل نتيجة تُعاد حسابتها على الجهاز، لا من ذاكرة مؤقتة."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant
+                "$passed من $total اختبارًا بمخرجات معروفة تنجح. وكل نتيجة تُعاد حسابتها على الجهاز، لا من ذاكرة مؤقتة.")
         )
 
         // Ninety-one checks in one scroll is a wall of text, and the two that

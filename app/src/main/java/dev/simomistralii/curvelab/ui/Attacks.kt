@@ -8,6 +8,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -44,10 +46,22 @@ fun AttacksScreen(model: AppModel) {
     var equation by remember { mutableStateOf("") }
     var failure by remember { mutableStateOf<String?>(null) }
     var background by remember { mutableStateOf(false) }
+    // What the size under the slider would cost, quoted by the core at every
+    // size including the ones it will never run.
+    var quote by remember { mutableStateOf<JSONObject?>(null) }
     val scroll = rememberScrollState()
 
     val maxBits = model.effort.maxBits
-    LaunchedEffect(maxBits) { if (bits > maxBits) bits = maxBits }
+    // The slider is no longer clamped to the effort level: a size above the
+    // ceiling is a question the screen can answer, just not run.
+    val runnable = bits <= maxBits
+
+    LaunchedEffect(bits, kind) {
+        val r = withContext(Dispatchers.Default) {
+            Core.call(Native.OP_COST, "kind=$kind|bits=$bits")
+        }
+        quote = runCatching { JSONObject(r) }.getOrNull()
+    }
 
     // A search at 30 bits runs for minutes with nothing to touch, so the screen
     // would dim and sleep and the foreground loop would stall. The flag is tied
@@ -117,12 +131,14 @@ fun AttacksScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(tr("Toy attacks", "Attaques jouets", "هجمات على منحنيات صغيرة"),
-            style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(tr("On curves small enough to finish. Measured, not estimated.",
-                "Sur des courbes assez petites pour finir. Mesuré, pas estimé.",
-                "على منحنيات صغيرة تكفي للانتهاء. مقيسة لا مقدّرة."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ScreenHeader(
+            Icons.Filled.Bolt,
+            tr("Toy attacks", "Attaques jouets", "هجمات على منحنيات صغيرة"),
+            tr("Measured on curves small enough to finish, quoted on every size up to 256 bits. The slider crosses from one to the other.",
+                "Mesuré sur des courbes assez petites pour finir, chiffré sur toutes les tailles jusqu'à 256 bits. Le curseur passe de l'un à l'autre.",
+                "مقيس على منحنيات صغيرة تكفي للانتهاء، ومقدَّر لكل حجم حتى 256 بت. والمؤشّر يعبر من أحدهما إلى الآخر."),
+            Amber
+        )
 
         // These three wrap rather than run off the edge: "Force brute",
         // "BSGS" and "Kangaroo" together are wider than a 411 dp screen.
@@ -143,18 +159,81 @@ fun AttacksScreen(model: AppModel) {
             Slider(
                 value = bits.toFloat(),
                 onValueChange = { bits = it.roundToLong().toInt() },
-                valueRange = Native.MIN_BITS.toFloat()..maxBits.toFloat(),
-                steps = (maxBits - Native.MIN_BITS - 1).coerceAtLeast(0),
+                valueRange = Native.MIN_BITS.toFloat()..Native.MAX_QUOTED_BITS.toFloat(),
                 enabled = !running,
-                modifier = Modifier.weight(1f)
+                modifier = Modifier.weight(1f),
+                colors = SliderDefaults.colors(
+                    thumbColor = if (runnable) Mint else Rose,
+                    activeTrackColor = if (runnable) Mint else Rose,
+                )
             )
         }
-        Label(tr("8 to $maxBits bits at ${model.effort.label} effort. The engine itself stops at ${Native.MAX_BITS}.",
-                "8 à $maxBits bits au niveau ${model.effort.label}. Le moteur lui-même s'arrête à ${Native.MAX_BITS}.",
-                "من 8 إلى $maxBits بت عند مستوى ${model.effort.label}. والمحرّك نفسه يتوقّف عند ${Native.MAX_BITS}."))
+        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+            // The three sizes worth jumping to: the smallest that finishes, the
+            // largest this effort level will run, and the one a real key uses.
+            listOf(
+                Native.MIN_BITS to tr("smallest", "le plus petit", "الأصغر"),
+                maxBits to tr("runs here", "tourne ici", "يعمل هنا"),
+                Native.MAX_QUOTED_BITS to tr("a real key", "une vraie clé", "مفتاح حقيقي"),
+            ).forEach { (b, caption) ->
+                AssistChip(
+                    onClick = { if (!running) bits = b },
+                    label = { Text("$b · $caption", style = MaterialTheme.typography.labelSmall) }
+                )
+            }
+        }
+        Label(
+            if (runnable)
+                tr("Runs up to $maxBits bits at ${model.effort.label} effort; the engine itself stops at ${Native.MAX_BITS}.",
+                    "Tourne jusqu'à $maxBits bits au niveau ${model.effort.label} ; le moteur lui-même s'arrête à ${Native.MAX_BITS}.",
+                    "يعمل حتى $maxBits بت عند مستوى ${model.effort.label}؛ والمحرّك نفسه يتوقّف عند ${Native.MAX_BITS}.")
+            else
+                tr("Past $maxBits bits nothing runs here. The cost below is arithmetic on this phone's measured rate, not a measurement of this size.",
+                    "Au-delà de $maxBits bits, rien ne tourne ici. Le coût ci-dessous est de l'arithmétique sur la vitesse mesurée de ce téléphone, pas une mesure de cette taille.",
+                    "فوق $maxBits بت لا يعمل شيء هنا. والتكلفة أدناه حساب على السرعة المقيسة لهذا الهاتف، لا قياس لهذا الحجم.")
+        )
+
+        // The quote. It is the same formulas on both sides of the ceiling, so
+        // the numbers do not jump when the slider crosses it.
+        quote?.takeIf { it.optBoolean("ok") }?.let { q ->
+            val expected = q.optDouble("expected_ops", 0.0)
+            val seconds = if (rate > 0) expected / rate else Double.NaN
+            Panel(accent = if (runnable) Mint else Rose) {
+                SectionTitle(
+                    tr("What $bits bits would take", "Ce que coûteraient $bits bits", "ما يكلّفه $bits بت"),
+                    if (runnable) tr("runs", "tourne", "يعمل") else tr("never finishes", "ne finit jamais", "لا ينتهي")
+                )
+                KeyValue(tr("operations", "opérations", "العمليات"), humanCount(expected))
+                KeyValue(tr("at this phone's rate", "à la vitesse de ce téléphone", "بسرعة هذا الهاتف"),
+                    if (rate > 0) humanSeconds(seconds) else "—")
+                if (q.optLong("table_bytes") > 0) {
+                    KeyValue(tr("table", "table", "الجدول"), humanBytes(q.optLong("table_bytes")))
+                }
+                KeyValue(tr("rate used", "vitesse utilisée", "السرعة المستعملة"),
+                    if (rate > 0) humanCount(rate) + " op/s" else tr("not measured yet", "pas encore mesurée", "غير مقيسة بعد"))
+            }
+            if (!runnable) {
+                HonestyCard(
+                    tr("Why nothing runs at this size", "Pourquoi rien ne tourne à cette taille", "لماذا لا يعمل شيء بهذا الحجم"),
+                    tr("The engine carries curves up to ${Native.MAX_BITS} bits, because a curve's order has to fit in a 64-bit integer. Above that there is no curve here to attack, only a size. The number above is what the same formula gives for that size, divided by the rate this phone actually reached, and dividing a number by a speed is not a measurement.",
+                        "Le moteur porte des courbes jusqu'à ${Native.MAX_BITS} bits, car l'ordre d'une courbe doit tenir dans un entier de 64 bits. Au-dessus, il n'y a ici aucune courbe à attaquer, seulement une taille. Le nombre ci-dessus est ce que donne la même formule pour cette taille, divisé par la vitesse que ce téléphone a réellement atteinte, et diviser un nombre par une vitesse n'est pas une mesure.",
+                        "يحمل المحرّك منحنيات حتى ${Native.MAX_BITS} بت، لأن رتبة المنحنى يجب أن تسع في عدد صحيح من 64 بت. وفوق ذلك لا منحنى هنا لمهاجمته، بل حجم فقط. والرقم أعلاه هو ما تعطيه الصيغة نفسها لذلك الحجم، مقسومًا على السرعة التي بلغها هذا الهاتف فعلًا، وقسمة رقم على سرعة ليست قياسًا."),
+                    Rose
+                )
+            }
+            if (bits == Native.MAX_QUOTED_BITS) {
+                HonestyCard(
+                    tr("256 bits is what a real key is", "256 bits, c'est ce qu'est une vraie clé", "256 بت هو ما عليه المفتاح الحقيقي"),
+                    tr("This app already works on the real 256-bit curve everywhere it does not have to solve a discrete logarithm: the inspector, BIP-32, taproot, Schnorr and the hashes all use secp256k1 itself. Only this screen stops short, and it is the one place where stopping short is the honest answer.",
+                        "Cette appli travaille déjà sur la vraie courbe de 256 bits partout où elle n'a pas de logarithme discret à résoudre : l'inspecteur, BIP-32, taproot, Schnorr et les empreintes utilisent secp256k1 elle-même. Seul cet écran s'arrête avant, et c'est le seul endroit où s'arrêter est la réponse honnête.",
+                        "يعمل هذا التطبيق على منحنى الـ 256 بت الحقيقي في كل موضع لا يحتاج فيه إلى حلّ لوغاريتم متقطّع: الفاحص وBIP-32 وتابروت وشنور والبصمات تستعمل secp256k1 نفسه. وهذه الشاشة وحدها تتوقّف دون ذلك، وهي الموضع الوحيد الذي يكون فيه التوقّف هو الجواب الصادق."),
+                    Violet
+                )
+            }
+        }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !running, onClick = {
+            Button(enabled = !running && runnable, onClick = {
                 failure = null
                 val k = (1L..1_000_000L).random()
                 val r = Core.call(Native.OP_JOB_NEW, "kind=$kind|bits=$bits|k=$k")

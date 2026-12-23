@@ -34,6 +34,18 @@ key is never removed; new keys may be added.
 | 15 | taproot | `key=` internal key, `merkle=` optional | `internal`, `tweak`, `output`, `parity`, `address`, `script` |
 | 16 | script | `script=` scriptPubKey hex | `asm`, `type`, `pushes[]`, `address` when one is implied |
 | 17 | xpub_scan | `xpub=`, `change=`, `from=`, `count=` | `rows[]` of `index`, `path`, `pubkey`, `p2pkh`, `p2wpkh`, `p2tr`, plus `csv` |
+| 18 | cost | `kind=`, `bits=` 1 to 256 | `expected_ops`, `worst_ops` (null where no budget exists), `table_entries`, `table_bytes`, `runnable`, `max_runnable_bits`, `secp256k1_expected_ops`, `projection: true` |
+
+## The cost quote, in words
+
+Op 4 refuses a size above `MAX_BITS`, because a curve's order has to fit in a
+u64 and cross the boundary as a JSON number. Op 18 answers a different
+question, and answers it at any size: not "what will this run do" but "what
+would it take". It is the same formulas over `n = 2^bits` in f64, so the quote
+is continuous across the ceiling, and `projection: true` says in the answer
+itself that nothing was measured. The BSGS table cap applies above the ceiling
+too, so the quote is `m + n/(2m)` with `m` held at the cap rather than an
+honest-looking `sqrt(n)` that this engine would never achieve.
 
 ## The timing job, in words
 
