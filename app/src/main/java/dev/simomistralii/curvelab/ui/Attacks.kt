@@ -124,11 +124,15 @@ fun AttacksScreen(model: AppModel) {
                 "على منحنيات صغيرة تكفي للانتهاء. مقيسة لا مقدّرة."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = kind == "brute", onClick = { kind = "brute" },
+        // These three wrap rather than run off the edge: "Force brute",
+        // "BSGS" and "Kangaroo" together are wider than a 411 dp screen.
+        ChipRow {
+            FilterChip(selected = kind == "brute", onClick = { kind = "brute" }, colors = labChipColors(),
                 label = { Text(tr("Brute", "Force brute", "قوة غاشمة")) })
-            FilterChip(selected = kind == "bsgs", onClick = { kind = "bsgs" }, label = { Text("BSGS") })
-            FilterChip(selected = kind == "kangaroo", onClick = { kind = "kangaroo" }, label = { Text("Kangaroo") })
+            FilterChip(selected = kind == "bsgs", onClick = { kind = "bsgs" }, colors = labChipColors(),
+                label = { Text("BSGS") })
+            FilterChip(selected = kind == "kangaroo", onClick = { kind = "kangaroo" }, colors = labChipColors(),
+                label = { Text("Kangaroo") })
         }
 
         Text(tr("Interval size", "Taille de l'intervalle", "حجم الفترة"),

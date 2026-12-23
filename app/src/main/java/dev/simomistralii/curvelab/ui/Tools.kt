@@ -127,15 +127,15 @@ fun HashScreen(model: AppModel) {
             "Les empreintes sur lesquelles Bitcoin repose, sur les octets que vous donnez. Le même code que l'autotest vérifie face à FIPS 180-4 et RFC 4231.",
             "البصمات التي بُني عليها بيتكوين، على البايتات التي تعطيها. نفس الشيفرة التي يتحقّق منها الاختبار الذاتي أمام FIPS 180-4 وRFC 4231.")
     ) {
-        OutlinedTextField(value = data, onValueChange = { data = it },
+        OutlinedTextField(value = data, onValueChange = { data = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Input", "Entrée", "المدخل")) }, modifier = Modifier.fillMaxWidth())
-        Row(verticalAlignment = Alignment.CenterVertically) {
-            FilterChip(selected = asText, onClick = { asText = true },
+        ChipRow {
+            FilterChip(selected = asText, onClick = { asText = true }, colors = labChipColors(),
                 label = { Text(tr("text", "texte", "نص")) })
-            Spacer(Modifier.width(8.dp))
-            FilterChip(selected = !asText, onClick = { asText = false }, label = { Text("hex") })
+            FilterChip(selected = !asText, onClick = { asText = false }, colors = labChipColors(),
+                label = { Text("hex") })
         }
-        OutlinedTextField(value = key, onValueChange = { key = it }, singleLine = true,
+        OutlinedTextField(value = key, onValueChange = { key = it }, textStyle = ltrFieldStyle(), singleLine = true,
             label = { Text(tr("HMAC key, hex, optional", "Clé HMAC, hex, facultative", "مفتاح HMAC، ست عشري، اختياري")) },
             modifier = Modifier.fillMaxWidth())
         Button(onClick = {
@@ -195,18 +195,19 @@ fun CodecScreen(model: AppModel) {
             "Base58Check, Bech32 et Bech32m dans les deux sens, avec la somme de contrôle affichée et un refus formulé comme le BIP le formule.",
             "Base58Check وBech32 وBech32m في الاتجاهين، مع إظهار المجموع التحققي ورفض بصياغة الـ BIP نفسها.")
     ) {
-        Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = decoding, onClick = { decoding = true },
+        ChipRow {
+            FilterChip(selected = decoding, onClick = { decoding = true }, colors = labChipColors(),
                 label = { Text(tr("Decode", "Décoder", "فك")) })
-            FilterChip(selected = !decoding, onClick = { decoding = false },
+            FilterChip(selected = !decoding, onClick = { decoding = false }, colors = labChipColors(),
                 label = { Text(tr("Encode", "Encoder", "ترميز")) })
         }
-        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+        ChipRow {
             listOf("base58check", "bech32", "bech32m", "base58").forEach { k ->
-                FilterChip(selected = kind == k, onClick = { kind = k }, label = { Text(k) })
+                FilterChip(selected = kind == k, onClick = { kind = k }, colors = labChipColors(),
+                    label = { Text(k) })
             }
         }
-        OutlinedTextField(value = data, onValueChange = { data = it },
+        OutlinedTextField(value = data, onValueChange = { data = it }, textStyle = ltrFieldStyle(),
             label = { Text(if (decoding) tr("String", "Chaîne", "النص") else tr("Payload, hex", "Charge utile, hex", "الحمولة، ست عشري")) },
             modifier = Modifier.fillMaxWidth())
         if (!decoding) {
@@ -264,7 +265,7 @@ fun PointScreen(model: AppModel) {
             "Collez un point SEC1, compressé ou non. Il est décompressé, vérifié face à y² = x³ + 7, et montré dans les deux formes. Un point hors de la courbe est refusé avec la raison.",
             "ألصق نقطة SEC1، مضغوطة أو لا. تُفكّ وتُتحقَّق أمام y² = x³ + 7 وتُعرض بالشكلين. والنقطة خارج المنحنى تُرفض مع السبب.")
     ) {
-        OutlinedTextField(value = key, onValueChange = { key = it },
+        OutlinedTextField(value = key, onValueChange = { key = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Point, hex", "Point, hex", "النقطة، ست عشري")) }, modifier = Modifier.fillMaxWidth())
         Button(onClick = { run(Native.OP_SEC1, "key=${key.trim()}") }) {
             Text(tr("Decode", "Décoder", "فك"))
@@ -307,13 +308,13 @@ fun SchnorrScreen(model: AppModel) {
             "Vérification BIP-340 : clé x seule, signature de 64 octets, message de 32 octets. L'appli vérifie ; elle ne signe pas à votre place et n'importe aucune clé.",
             "تحقّق BIP-340: مفتاح x فقط، توقيع 64 بايت، رسالة 32 بايت. التطبيق يتحقّق؛ ولا يوقّع عنك ولا يستورد مفاتيح.")
     ) {
-        OutlinedTextField(value = msg, onValueChange = { msg = it },
+        OutlinedTextField(value = msg, onValueChange = { msg = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Message, 32 bytes hex", "Message, 32 octets hex", "الرسالة، 32 بايت")) },
             modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = pk, onValueChange = { pk = it },
+        OutlinedTextField(value = pk, onValueChange = { pk = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Public key, x-only", "Clé publique, x seul", "المفتاح العام، x فقط")) },
             modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = sig, onValueChange = { sig = it },
+        OutlinedTextField(value = sig, onValueChange = { sig = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Signature, 64 bytes", "Signature, 64 octets", "التوقيع، 64 بايت")) },
             modifier = Modifier.fillMaxWidth())
         Button(onClick = {
@@ -357,9 +358,9 @@ fun TaprootScreen(model: AppModel) {
             "Clé interne, ajustement, clé de sortie, adresse : les trois étapes que BIP-341 place entre une clé et une adresse bc1p. Sans racine de Merkle, c'est BIP-86, ce que dérive un portefeuille.",
             "المفتاح الداخلي، التعديل، مفتاح الخرج، العنوان: الخطوات الثلاث التي يضعها BIP-341 بين المفتاح وعنوان bc1p. وبلا جذر ميركل يكون BIP-86، وهو ما تشتقّه المحفظة.")
     ) {
-        OutlinedTextField(value = key, onValueChange = { key = it },
+        OutlinedTextField(value = key, onValueChange = { key = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("Internal key", "Clé interne", "المفتاح الداخلي")) }, modifier = Modifier.fillMaxWidth())
-        OutlinedTextField(value = merkle, onValueChange = { merkle = it }, singleLine = true,
+        OutlinedTextField(value = merkle, onValueChange = { merkle = it }, textStyle = ltrFieldStyle(), singleLine = true,
             label = { Text(tr("Merkle root, optional", "Racine de Merkle, facultative", "جذر ميركل، اختياري")) },
             modifier = Modifier.fillMaxWidth())
         Button(onClick = {
@@ -405,7 +406,7 @@ fun ScriptScreen(model: AppModel) {
             "Un scriptPubKey en entrée, ses opcodes et son type en sortie. Il lit le script ; il n'en exécute jamais.",
             "سكربت الخرج يدخل، وتخرج أوامره ونوعه. يقرأ السكربت ولا ينفّذه أبدًا.")
     ) {
-        OutlinedTextField(value = script, onValueChange = { script = it },
+        OutlinedTextField(value = script, onValueChange = { script = it }, textStyle = ltrFieldStyle(),
             label = { Text(tr("scriptPubKey, hex", "scriptPubKey, hex", "scriptPubKey، ست عشري")) },
             modifier = Modifier.fillMaxWidth())
         Button(onClick = { run(Native.OP_SCRIPT, "script=${script.trim()}") }) {

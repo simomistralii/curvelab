@@ -6,8 +6,13 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.layout.ExperimentalLayoutApi
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.FilterChipDefaults
+import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.getValue
@@ -16,8 +21,10 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import kotlin.math.abs
@@ -50,6 +57,53 @@ fun Panel(modifier: Modifier = Modifier, accent: Color = Mint, content: @Composa
         content = content
     )
 }
+
+/**
+ * A row of chips that wraps.
+ *
+ * A plain Row of four chips ran off the right edge on a 411 dp screen: the last
+ * one broke its label across two lines and still overflowed. French and Arabic
+ * labels are longer than the English ones they were laid out against, so the
+ * wrapping is the fix rather than shorter words.
+ */
+// The content takes no FlowRowScope on purpose: a receiver from an experimental
+// API would appear in this function's signature and every caller would need the
+// opt-in too, which is how the first attempt failed to compile. No chip row
+// needs the scope's weights or alignments.
+@OptIn(ExperimentalLayoutApi::class)
+@Composable
+fun ChipRow(label: String? = null, content: @Composable () -> Unit) {
+    if (label != null) {
+        Label(label)
+        Spacer(Modifier.height(2.dp))
+    }
+    FlowRow(
+        Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.spacedBy(6.dp),
+        verticalArrangement = Arrangement.spacedBy(4.dp),
+    ) { content() }
+}
+
+/**
+ * Chip colours from this app's palette. The Material default picks the theme's
+ * secondary container for a selected chip, which came out a dull mauve beside
+ * the mint and violet everything else uses.
+ */
+@Composable
+fun labChipColors(): SelectableChipColors = FilterChipDefaults.filterChipColors(
+    selectedContainerColor = Mint.copy(alpha = 0.18f),
+    selectedLabelColor = Mint,
+    selectedLeadingIconColor = Mint,
+)
+
+/**
+ * Hex, an address or an extended key read left to right even when the interface
+ * is right to left: in Arabic the Script screen put the tail of a scriptPubKey
+ * at the right-hand end of the second line, which is not how anyone reads one.
+ */
+@Composable
+fun ltrFieldStyle(): TextStyle =
+    LocalTextStyle.current.copy(textDirection = TextDirection.Ltr)
 
 @Composable
 fun SectionTitle(text: String, trailing: String? = null) {
