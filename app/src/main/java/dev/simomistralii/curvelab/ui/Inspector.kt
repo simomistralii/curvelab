@@ -4,6 +4,8 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Search
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -36,7 +38,7 @@ fun InspectorScreen(model: AppModel, initialAddress: String = "") {
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
         ScreenHeader(
-            androidx.compose.material.icons.Icons.Filled.Search,
+            Icons.Filled.Search,
             tr("Address inspector", "Inspecteur d'adresses", "فاحص العناوين"),
             tr("Decoded locally. Nothing leaves the phone.",
                 "Décodé sur l'appareil. Rien ne quitte le téléphone.",

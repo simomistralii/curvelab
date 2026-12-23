@@ -8,6 +8,8 @@ import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Bolt
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -130,7 +132,7 @@ fun AttacksScreen(model: AppModel) {
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader(
-            androidx.compose.material.icons.Icons.Filled.Bolt,
+            Icons.Filled.Bolt,
             tr("Toy attacks", "Attaques jouets", "هجمات على منحنيات صغيرة"),
             tr("Measured on curves small enough to finish, quoted on every size up to 256 bits. The slider crosses from one to the other.",
                 "Mesuré sur des courbes assez petites pour finir, chiffré sur toutes les tailles jusqu'à 256 bits. Le curseur passe de l'un à l'autre.",

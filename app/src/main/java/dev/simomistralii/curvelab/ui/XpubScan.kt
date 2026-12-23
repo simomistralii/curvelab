@@ -7,6 +7,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.FormatListNumbered
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material.icons.filled.QrCode
 import androidx.compose.material3.*
@@ -92,7 +93,7 @@ fun XpubScanScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         ScreenHeader(
-            androidx.compose.material.icons.Icons.Filled.FormatListNumbered,
+            Icons.Filled.FormatListNumbered,
             tr("Address scan", "Balayage d'adresses", "مسح العناوين"),
             tr("A chain of addresses derived from one xpub, up to ${Native.MAX_SCAN} at a time, with the same rows as a CSV file. Watch-only: an extended public key cannot sign, and an xprv is refused.",
                 "Une chaîne d'adresses dérivées d'un xpub, jusqu'à ${Native.MAX_SCAN} à la fois, avec les mêmes lignes en fichier CSV. Lecture seule : une clé publique étendue ne peut pas signer, et un xprv est refusé.",

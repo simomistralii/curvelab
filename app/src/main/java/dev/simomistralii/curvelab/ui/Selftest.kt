@@ -6,6 +6,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.CheckCircle
 import androidx.compose.material.icons.filled.ContentCopy
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -99,7 +100,7 @@ fun SelftestScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(8.dp)
     ) {
         ScreenHeader(
-            androidx.compose.material.icons.Icons.Filled.CheckCircle,
+            Icons.Filled.CheckCircle,
             tr("Selftest", "Autotest", "اختبار ذاتي"),
             tr("$passed of $total known-answer checks pass. Each result is recomputed on the device, not cached.",
                 "$passed sur $total tests à réponse connue passent. Chaque résultat est recalculé sur l'appareil, pas mis en cache.",

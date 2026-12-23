@@ -5,6 +5,8 @@ import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
+import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Timer
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
@@ -95,7 +97,7 @@ fun TimingScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
         ScreenHeader(
-            androidx.compose.material.icons.Icons.Filled.Timer,
+            Icons.Filled.Timer,
             tr("Timing", "Temps d'exécution", "قياس الزمن"),
             tr("Four classes of the same operation, measured together, cropped, and repeated. Two of the four are controls, so a null result can be told apart from a broken measurement.",
                 "Quatre classes de la même opération, mesurées ensemble, rognées, puis répétées. Deux des quatre sont des témoins, donc un résultat nul se distingue d'une mesure cassée.",
