@@ -1,0 +1,57 @@
+package dev.simomistralii.curvelab.ui
+
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.unit.dp
+import dev.simomistralii.curvelab.core.Core
+import dev.simomistralii.curvelab.core.Native
+import org.json.JSONObject
+
+private data class Check(val name: String, val expected: String, val actual: String, val pass: Boolean, val source: String)
+
+@Composable
+fun SelftestScreen(model: AppModel) {
+    var checks by remember { mutableStateOf(emptyList<Check>()) }
+    var passed by remember { mutableStateOf(0) }
+    var total by remember { mutableStateOf(0) }
+    val scroll = rememberScrollState()
+
+    LaunchedEffect(Unit) {
+        runCatching {
+            val o = JSONObject(Core.call(Native.OP_SELFTEST, ""))
+            passed = o.optInt("passed"); total = o.optInt("total")
+            val arr = o.getJSONArray("checks")
+            checks = (0 until arr.length()).map { i ->
+                val c = arr.getJSONObject(i)
+                Check(c.getString("name"), c.getString("expected"), c.getString("actual"), c.getBoolean("pass"), c.getString("source"))
+            }
+        }
+    }
+
+    Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
+        verticalArrangement = Arrangement.spacedBy(8.dp)) {
+        Text("Selftest", style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text("$passed of $total known-answer checks pass. Each result is recomputed on the device, not cached.",
+            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+
+        checks.forEach { c ->
+            Panel(accent = if (c.pass) Mint else Rose) {
+                Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
+                    Text(c.name, style = MaterialTheme.typography.titleSmall, color = Paper,
+                        modifier = Modifier.weight(1f))
+                    Text(if (c.pass) "pass" else "FAIL", color = if (c.pass) Mint else Rose,
+                        style = MaterialTheme.typography.labelLarge)
+                }
+                Spacer(Modifier.height(4.dp))
+                Label("expected  ${c.expected}")
+                Mono(c.actual, 11, if (c.pass) Paper.copy(alpha = 0.8f) else Rose)
+                Label("source: ${c.source}")
+            }
+        }
+        Label("Engine: " + runCatching { org.json.JSONObject(Core.call(8, "")).optString("engine", "unknown") }.getOrDefault("unknown") + " · every check recomputed on this device")
+    }
+}

@@ -1,0 +1,15 @@
+[package]
+name = "curvelab-core"
+version = "0.1.0"
+edition = "2021"
+publish = false
+
+[lib]
+name = "curvelab_core"
+crate-type = ["staticlib", "rlib"]
+
+[profile.release]
+opt-level = 3
+lto = true
+codegen-units = 1
+panic = "abort"
