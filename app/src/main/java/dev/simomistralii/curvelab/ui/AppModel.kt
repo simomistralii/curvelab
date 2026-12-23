@@ -25,6 +25,10 @@ class AppModel(context: Context) {
     private val measurementStore = MeasurementStore(context.applicationContext)
     val measurementList = mutableStateListOf<Measurement>()
 
+    var darkTheme by mutableStateOf(store.darkTheme)
+        private set
+    var lang by mutableStateOf(Lang.entries.firstOrNull { it.code == store.lang } ?: Lang.EN)
+        private set
     var effort by mutableStateOf(store.effort)
         private set
     var esploraEnabled by mutableStateOf(store.esploraEnabled)
@@ -38,6 +42,10 @@ class AppModel(context: Context) {
         runs.addAll(history.load())
         measurementList.addAll(measurementStore.load())
     }
+
+    fun toggleTheme() { darkTheme = !darkTheme; store.darkTheme = darkTheme }
+
+    fun chooseLang(l: Lang) { lang = l; store.lang = l.code }
 
     fun chooseEffort(e: Effort) { effort = e; store.effort = e }
     fun toggleEsplora(on: Boolean) { esploraEnabled = on; store.esploraEnabled = on }

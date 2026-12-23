@@ -32,8 +32,10 @@ fun HistoryScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Run history", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("${runs.size} runs stored on this phone. Tap two to compare them.",
+        Text(tr("Run history", "Historique", "سجل التشغيل"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("${runs.size} runs stored on this phone. Tap two to compare them.",
+                "${runs.size} exécutions stockées sur ce téléphone. Touchez-en deux pour les comparer.",
+                "${runs.size} تشغيلًا محفوظًا على هذا الهاتف. اختر اثنين للمقارنة."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         if (runs.isEmpty()) {
@@ -57,16 +59,16 @@ fun HistoryScreen(model: AppModel) {
                             selected.size >= 2 -> listOf(selected.last(), r.id)
                             else -> selected + r.id
                         }
-                    }) { Text(if (isSel) "Selected" else "Compare") }
+                    }) { Text(if (isSel) tr("Selected", "Sélectionné", "مُحدَّد") else tr("Compare", "Comparer", "قارن")) }
                 }
                 Spacer(Modifier.height(4.dp))
-                KeyValue("ops", r.ops.toString())
-                KeyValue("time", "${r.elapsedMs} ms")
-                KeyValue("answer", r.found?.toString() ?: if (r.capped) "capped, no answer" else "no answer")
+                KeyValue(tr("ops", "opérations", "العمليات"), r.ops.toString())
+                KeyValue(tr("time", "durée", "المدة"), "${r.elapsedMs} ms")
+                KeyValue(tr("answer", "réponse", "الجواب"), r.found?.toString() ?: if (r.capped) tr("capped, no answer", "plafonné, sans réponse", "بلغ الحد، بلا جواب") else tr("no answer", "sans réponse", "بلا جواب"))
                 Row {
                     TextButton(onClick = {
                         ProofCard.share(context, r, "${android.os.Build.MANUFACTURER} ${android.os.Build.MODEL}")
-                    }) { Text("Share proof card") }
+                    }) { Text(tr("Share proof card", "Partager la fiche", "شارك بطاقة الإثبات")) }
                 }
             }
         }
@@ -76,7 +78,7 @@ fun HistoryScreen(model: AppModel) {
             val b = runs.firstOrNull { it.id == selected[1] }
             if (a != null && b != null) {
                 Panel(accent = Violet) {
-                    SectionTitle("Side by side", "${a.kind} vs ${b.kind}")
+                    SectionTitle(tr("Side by side", "Côte à côte", "جنبًا إلى جنب"), "${a.kind} vs ${b.kind}")
                     KeyValue("bits", "${a.bits} vs ${b.bits}")
                     KeyValue("ops", "${a.ops} vs ${b.ops}")
                     KeyValue("time", "${a.elapsedMs} ms vs ${b.elapsedMs} ms")
@@ -92,9 +94,9 @@ fun HistoryScreen(model: AppModel) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { exportLauncher.launch("curvelab-runs.json") },
-                enabled = runs.isNotEmpty()) { Text("Export") }
+                enabled = runs.isNotEmpty()) { Text(tr("Export", "Exporter", "تصدير")) }
             TextButton(onClick = { model.clearRuns(); selected = emptyList() },
-                enabled = runs.isNotEmpty()) { Text("Clear", color = Rose) }
+                enabled = runs.isNotEmpty()) { Text(tr("Clear", "Vider", "مسح"), color = Rose) }
         }
     }
 }

@@ -75,8 +75,10 @@ fun VisualiserScreen(model: AppModel, initialStep: Int = -1) {
     val current = steps.getOrNull(idx)
 
     Column(Modifier.fillMaxSize().padding(16.dp), verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Scalar multiplication", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("y² = x³ + 2x + 3 mod 97. Every doubling and addition, in order.",
+        Text(tr("Scalar multiplication", "Multiplication scalaire", "الضرب القياسي"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("y² = x³ + 2x + 3 mod 97. Every doubling and addition, in order.",
+                "y² = x³ + 2x + 3 mod 97. Chaque doublement et chaque addition, dans l'ordre.",
+                "y² = x³ + 2x + 3 mod 97. كل مضاعفة وجمع، بالترتيب."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Canvas(Modifier.fillMaxWidth().height(300.dp).clip(RoundedCornerShape(18.dp))) {
@@ -145,18 +147,18 @@ fun VisualiserScreen(model: AppModel, initialStep: Int = -1) {
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(onClick = { playing = !playing }) { Text(if (playing) "Pause" else "Play") }
-            OutlinedButton(onClick = { idx = -1; playing = false }) { Text("Reset") }
-            OutlinedButton(onClick = { idx = (idx + 1).coerceAtMost(steps.size - 1) }) { Text("Step") }
+            Button(onClick = { playing = !playing }) { Text(if (playing) tr("Pause", "Pause", "إيقاف مؤقت") else tr("Play", "Lecture", "تشغيل")) }
+            OutlinedButton(onClick = { idx = -1; playing = false }) { Text(tr("Reset", "Réinitialiser", "إعادة")) }
+            OutlinedButton(onClick = { idx = (idx + 1).coerceAtMost(steps.size - 1) }) { Text(tr("Step", "Pas à pas", "خطوة")) }
         }
 
         Panel {
             SectionTitle(
                 when {
-                    current == null -> "Ready"
-                    current.op == "double" -> "Doubling"
-                    current.op == "add" -> "Adding"
-                    else -> "Starting"
+                    current == null -> tr("Ready", "Prêt", "جاهز")
+                    current.op == "double" -> tr("Doubling", "Doublement", "مضاعفة")
+                    current.op == "add" -> tr("Adding", "Addition", "جمع")
+                    else -> tr("Starting", "Départ", "البداية")
                 },
                 "${idx + 1} / ${steps.size}"
             )
@@ -165,20 +167,20 @@ fun VisualiserScreen(model: AppModel, initialStep: Int = -1) {
                     "amber is the result, the ring is the accumulator so far.",
                     style = MaterialTheme.typography.bodySmall, color = Paper.copy(alpha = 0.85f))
             } else {
-                KeyValue("bit", "${current.bit}")
-                KeyValue("from", current.from?.let { "(${it.first}, ${it.second})" } ?: "infinity")
-                KeyValue("to", current.to?.let { "(${it.first}, ${it.second})" } ?: "infinity")
-                KeyValue("accumulator", current.accum?.let { "(${it.first}, ${it.second})" } ?: "infinity")
+                KeyValue(tr("bit", "bit", "البت"), "${current.bit}")
+                KeyValue(tr("from", "de", "من"), current.from?.let { "(${it.first}, ${it.second})" } ?: "infinity")
+                KeyValue(tr("to", "vers", "إلى"), current.to?.let { "(${it.first}, ${it.second})" } ?: "infinity")
+                KeyValue(tr("accumulator", "accumulateur", "المُجمِّع"), current.accum?.let { "(${it.first}, ${it.second})" } ?: "infinity")
             }
         }
 
         // step log: the build-up in words, newest first
         Panel {
-            SectionTitle("Step log", if (idx < 0) "nothing yet" else "${idx + 1} taken")
+            SectionTitle(tr("Step log", "Journal des étapes", "سجل الخطوات"), if (idx < 0) tr("nothing yet", "rien encore", "لا شيء بعد") else "${idx + 1}")
             val from = (idx downTo maxOf(0, idx - 5)).toList()
             if (from.isEmpty() || idx < 0) {
-                Text("Each row appears as it is computed.", style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant)
+                Text(tr("Each row appears as it is computed.", "Chaque ligne apparaît au fur et à mesure.", "كل سطر يظهر عند حسابه."),
+                    style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
             } else {
                 from.forEach { i ->
                     val s = steps.getOrNull(i) ?: return@forEach

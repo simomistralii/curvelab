@@ -47,8 +47,10 @@ fun TimingScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Timing", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("Two classes of the same operation, measured and compared. The result is a detection limit, not a pass mark.",
+        Text(tr("Timing", "Temps d'exécution", "قياس الزمن"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("Two classes of the same operation, measured and compared. The result is a detection limit, not a pass mark.",
+            "Deux classes de la même opération, mesurées et comparées. Le résultat est une limite de détection, pas une note de passage.",
+            "صنفان من العملية نفسها، يُقاسان ويُقارنان. والنتيجة حدّ كشف، لا حكم نجاح أو فشل."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Button(enabled = !running, onClick = {
@@ -56,27 +58,39 @@ fun TimingScreen(model: AppModel) {
             val r = Core.call(Native.OP_TIMING_NEW, "samples=$target|bits=16")
             job = JSONObject(r).optInt("job", -1)
             samples = 0; t = 0.0; running = job >= 0
-        }) { Text("Measure at ${model.effort.label} (${model.effort.timingSamples} samples)") }
+        }) { Text(tr("Measure at ${model.effort.label} (${model.effort.timingSamples} samples)",
+                "Mesurer au niveau ${model.effort.label} (${model.effort.timingSamples} échantillons)",
+                "قِس عند مستوى ${model.effort.label} (${model.effort.timingSamples} عيّنة)")) }
 
         Panel {
-            SectionTitle("Result", if (running) "measuring" else "settled")
-            KeyValue("samples", "$samples / $target")
-            KeyValue("mean fixed", String.format("%.1f ns", meanA))
-            KeyValue("mean varying", String.format("%.1f ns", meanB))
-            KeyValue("Welch t", String.format("%.2f", t))
-            KeyValue("detection limit", String.format("%.2f ns (%.2f%%)", limitNs, limitFrac * 100))
+            SectionTitle(tr("Result", "Résultat", "النتيجة"), if (running) tr("measuring", "mesure en cours", "جارٍ القياس") else tr("settled", "stabilisé", "مستقر"))
+            KeyValue(tr("samples", "échantillons", "العيّنات"), "$samples / $target")
+            KeyValue(tr("mean fixed", "moyenne fixe", "المتوسط الثابت"), String.format("%.1f ns", meanA))
+            KeyValue(tr("mean varying", "moyenne variable", "المتوسط المتغيّر"), String.format("%.1f ns", meanB))
+            KeyValue(tr("Welch t", "t de Welch", "قيمة تي ويلش"), String.format("%.2f", t))
+            KeyValue(tr("detection limit", "limite de détection", "حدّ الكشف"), String.format("%.2f ns (%.2f%%)", limitNs, limitFrac * 100))
         }
 
         HonestyCard(
-            "What this number means",
-            "A timing difference smaller than the detection limit could not have been seen with this " +
-                "many samples, so it says nothing either way. A |t| above 4.5 means a difference was " +
-                "measured, not that the code is safe. Raise the sample count to lower the limit."
+            tr("What this number means", "Ce que ce nombre veut dire", "ماذا يعني هذا الرقم"),
+            tr("A timing difference smaller than the detection limit could not have been seen with this " +
+                    "many samples, so it says nothing either way. A |t| above 4.5 means a difference was " +
+                    "measured, not that the code is safe. Raise the sample count to lower the limit.",
+                "Un écart de temps plus petit que la limite de détection n'aurait pas pu être vu avec ce " +
+                    "nombre d'échantillons : il ne dit rien dans un sens ni dans l'autre. Un |t| au-dessus de 4,5 " +
+                    "signifie qu'un écart a été mesuré, pas que le code est sûr. Augmenter le nombre " +
+                    "d'échantillons abaisse la limite.",
+                "فرق زمني أصغر من حدّ الكشف لا يمكن رؤيته بهذا العدد من العيّنات، فلا يقول شيئًا في أي اتجاه. " +
+                    "وقيمة |t| فوق 4.5 تعني أن فرقًا قيس، لا أن الشيفرة آمنة. وزيادة العيّنات تخفض الحدّ.")
         )
         HonestyCard(
-            "The stub is not constant-time",
-            "The reference scalar multiplication branches on bits, so a difference is expected here. " +
-                "That is the method working: it detects the leak it is pointed at.",
+            tr("This implementation is not constant-time", "Cette implémentation n'est pas à temps constant", "هذا التطبيق ليس ثابت الزمن"),
+            tr("The scalar multiplication branches on the scalar and indexes a table, so a difference is " +
+                    "expected here. That is the method working: it detects the leak it is pointed at.",
+                "La multiplication scalaire branche selon le scalaire et indexe une table, donc un écart est " +
+                    "attendu ici. C'est la méthode qui fonctionne : elle détecte la fuite qu'on lui indique.",
+                "الضرب القياسي يتفرّع حسب القيمة ويستعمل جدولًا، لذا يُتوقّع فرق هنا. وهذا هو عمل الطريقة: " +
+                    "تكشف التسرّب الذي تُوجَّه إليه."),
             Violet
         )
     }

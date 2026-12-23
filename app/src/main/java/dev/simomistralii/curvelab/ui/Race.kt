@@ -95,8 +95,8 @@ fun RaceScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Race", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("One instance, three algorithms, the same measurement method, run in sequence.",
+        Text(tr("Race", "Course", "سباق"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("One instance, three algorithms, the same measurement method, run in sequence.", "Une instance, trois algorithmes, la même méthode de mesure, exécutés à la suite.", "حالة واحدة، ثلاث خوارزميات، طريقة قياس واحدة، تُنفَّذ بالتتابع."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
@@ -106,7 +106,7 @@ fun RaceScreen(model: AppModel) {
             }
         }
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            Button(enabled = !running, onClick = { runAll() }) { Text(if (running) "Running" else "Run the race") }
+            Button(enabled = !running, onClick = { runAll() }) { Text(if (running) tr("Running", "En cours", "جارٍ") else tr("Run the race", "Lancer la course", "ابدأ السباق")) }
         }
 
         val best = legs.filter { it.ops > 0 }.minOfOrNull { it.ops }
@@ -136,15 +136,15 @@ fun RaceScreen(model: AppModel) {
             val done = legs.filter { it.ops > 0 }
             if (done.size >= 2) {
                 Panel(accent = Violet) {
-                    SectionTitle("Ratio", "${done.first().kind} vs ${done.last().kind}")
-                    KeyValue("ops ratio", String.format("%.2f x", done.first().ops.toDouble() / done.last().ops))
-                    KeyValue("time ratio", String.format("%.2f x", done.first().ms.toDouble() / done.last().ms.coerceAtLeast(1)))
+                    SectionTitle(tr("Ratio", "Rapport", "النسبة"), "${done.first().kind} vs ${done.last().kind}")
+                    KeyValue(tr("ops ratio", "rapport d'opérations", "نسبة العمليات"), String.format("%.2f x", done.first().ops.toDouble() / done.last().ops))
+                    KeyValue(tr("time ratio", "rapport de durée", "نسبة الزمن"), String.format("%.2f x", done.first().ms.toDouble() / done.last().ms.coerceAtLeast(1)))
                 }
             }
         }
 
         HonestyCard(
-            "Same instance, same method",
+            tr("Same instance, same method", "Même instance, même méthode", "الحالة نفسها والطريقة نفسها"),
             "Every leg solves the same k on the same curve, and each is timed the same way. " +
                 "Brute force is skipped above 18 bits rather than run for minutes; when a leg hits its cap " +
                 "it says so instead of disappearing. A leg that finds nothing is shown as finding nothing."

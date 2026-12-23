@@ -24,23 +24,33 @@ import dev.simomistralii.curvelab.ui.*
 
 private data class Dest(val label: String, val icon: ImageVector)
 
-private val primary = listOf(
-    Dest("Inspect", Icons.Filled.Search),
-    Dest("Curve", Icons.Filled.ShowChart),
-    Dest("Attacks", Icons.Filled.Bolt),
-    Dest("Watch", Icons.Filled.Star),
-    Dest("More", Icons.Filled.MoreHoriz),
+private val primaryIcons = listOf(
+    Icons.Filled.Search,
+    Icons.Filled.ShowChart,
+    Icons.Filled.Bolt,
+    Icons.Filled.Star,
+    Icons.Filled.MoreHoriz,
 )
 
 private val secondary = listOf(
-    "BIP-32" to Icons.Filled.AccountTree,
-    "Selftest" to Icons.Filled.CheckCircle,
-    "Timing" to Icons.Filled.Timer,
-    "Measurements" to Icons.Filled.Memory,
-    "History" to Icons.Filled.History,
-    "The wall" to Icons.Filled.AlignVerticalBottom,
-    "Race" to Icons.Filled.Speed,
+    "bip32" to Icons.Filled.AccountTree,
+    "selftest" to Icons.Filled.CheckCircle,
+    "timing" to Icons.Filled.Timer,
+    "measure" to Icons.Filled.Memory,
+    "history" to Icons.Filled.History,
+    "wall" to Icons.Filled.AlignVerticalBottom,
+    "race" to Icons.Filled.Speed,
 )
+
+private fun secondaryLabel(key: String): String = when (key) {
+    "bip32" -> "BIP-32"
+    "selftest" -> "Selftest"
+    "timing" -> "Timing"
+    "measure" -> "Measurements"
+    "history" -> "History"
+    "wall" -> "The wall"
+    else -> "Race"
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 class MainActivity : ComponentActivity() {
@@ -48,16 +58,24 @@ class MainActivity : ComponentActivity() {
         super.onCreate(savedInstanceState)
         val model = AppModel(this)
         setContent {
-            CurveLabTheme(dark = true) {
+            DirectionalContent(model.lang) {
+            CurveLabTheme(dark = model.darkTheme) {
                 Surface(color = MaterialTheme.colorScheme.background, modifier = Modifier.fillMaxSize()) {
                     var tab by remember { mutableIntStateOf(0) }
                     var more by remember { mutableStateOf<String?>(null) }
                     var effortOpen by remember { mutableStateOf(false) }
+                    var langOpen by remember { mutableStateOf(false) }
 
                     Scaffold(
                         topBar = {
                             TopAppBar(
-                                title = { Text(more ?: "Curve Lab", color = Paper) },
+                                title = {
+                                    Text(
+                                        more?.let { secondaryLabel(it) }
+                                            ?: tr("Curve Lab", "Curve Lab", "مختبر المنحنيات"),
+                                        color = Paper
+                                    )
+                                },
                                 navigationIcon = {
                                     if (more != null) {
                                         IconButton(onClick = { more = null }) {
@@ -66,6 +84,12 @@ class MainActivity : ComponentActivity() {
                                     }
                                 },
                                 actions = {
+                                    AssistChip(
+                                        onClick = { langOpen = true },
+                                        label = { Text(model.lang.code.uppercase()) },
+                                        leadingIcon = { Icon(Icons.Filled.Language, null, tint = Violet) }
+                                    )
+                                    Spacer(Modifier.width(6.dp))
                                     AssistChip(
                                         onClick = { effortOpen = true },
                                         label = { Text(model.effort.label) },
@@ -78,12 +102,19 @@ class MainActivity : ComponentActivity() {
                         },
                         bottomBar = {
                             NavigationBar(containerColor = Ink2) {
-                                primary.forEachIndexed { i, d ->
+                                val labels = listOf(
+                                    tr("Inspect", "Inspecter", "فحص"),
+                                    tr("Curve", "Courbe", "المنحنى"),
+                                    tr("Attacks", "Attaques", "الهجمات"),
+                                    tr("Watch", "Suivi", "المراقبة"),
+                                    tr("More", "Plus", "المزيد"),
+                                )
+                                primaryIcons.forEachIndexed { i, icon ->
                                     NavigationBarItem(
                                         selected = tab == i && more == null,
                                         onClick = { tab = i; more = null },
-                                        icon = { Icon(d.icon, d.label) },
-                                        label = { Text(d.label) }
+                                        icon = { Icon(icon, labels[i]) },
+                                        label = { Text(labels[i]) }
                                     )
                                 }
                             }
@@ -100,17 +131,46 @@ class MainActivity : ComponentActivity() {
                                     "1" -> VisualiserScreen(model)
                                     "2" -> AttacksScreen(model)
                                     "3" -> WatchlistScreen(model)
-                                    "BIP-32" -> ExplorerScreen(model)
-                                    "Selftest" -> SelftestScreen(model)
-                                    "Timing" -> TimingScreen(model)
-                                    "Measurements" -> MeasurementsScreen(model)
-                                    "History" -> HistoryScreen(model)
-                                    "The wall" -> WallScreen(model)
-                                    "Race" -> RaceScreen(model)
-                                    else -> MoreScreen(onOpen = { more = it })
+                                    "bip32" -> ExplorerScreen(model)
+                                    "selftest" -> SelftestScreen(model)
+                                    "timing" -> TimingScreen(model)
+                                    "measure" -> MeasurementsScreen(model)
+                                    "history" -> HistoryScreen(model)
+                                    "wall" -> WallScreen(model)
+                                    "race" -> RaceScreen(model)
+                                    else -> MoreScreen(onOpen = { more = it }, darkTheme = model.darkTheme, onToggleTheme = { model.toggleTheme() })
                                 }
                             }
                         }
+                    }
+
+                    if (langOpen) {
+                        AlertDialog(
+                            onDismissRequest = { langOpen = false },
+                            title = { Text(tr("Language", "Langue", "اللغة")) },
+                            text = {
+                                Column {
+                                    Lang.entries.forEach { l ->
+                                        Card(
+                                            onClick = { model.chooseLang(l); langOpen = false },
+                                            colors = CardDefaults.cardColors(
+                                                containerColor = if (model.lang == l) Mint.copy(alpha = 0.16f) else Ink2
+                                            ),
+                                            modifier = Modifier.fillMaxWidth().padding(vertical = 3.dp)
+                                        ) {
+                                            Text(l.label, color = Paper, modifier = Modifier.padding(14.dp))
+                                        }
+                                    }
+                                    Spacer(Modifier.height(8.dp))
+                                    Text(tr("Arabic switches the whole interface to right-to-left. Addresses and hex stay left-to-right.",
+                                            "L'arabe bascule toute l'interface en droite à gauche. Les adresses et l'hexadécimal restent de gauche à droite.",
+                                            "العربية تحوّل الواجهة كلها إلى الاتجاه من اليمين إلى اليسار، وتبقى العناوين والأرقام السداسية عشرية من اليسار إلى اليمين."),
+                                        style = MaterialTheme.typography.labelSmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant)
+                                }
+                            },
+                            confirmButton = { TextButton(onClick = { langOpen = false }) { Text("OK") } }
+                        )
                     }
 
                     if (effortOpen) {
@@ -150,27 +210,44 @@ class MainActivity : ComponentActivity() {
                 }
             }
         }
+            }
     }
 }
 
 @Composable
-private fun MoreScreen(onOpen: (String) -> Unit) {
+private fun MoreScreen(onOpen: (String) -> Unit, darkTheme: Boolean, onToggleTheme: () -> Unit) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("More", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("Everything else in the lab.", style = MaterialTheme.typography.bodySmall,
+        Text(tr("More", "Plus", "المزيد"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("Everything else in the lab.", "Tout le reste du laboratoire.", "وكل ما تبقّى في المختبر."),
+            style = MaterialTheme.typography.bodySmall,
             color = MaterialTheme.colorScheme.onSurfaceVariant)
-        secondary.forEach { (name, icon) ->
+        Card(
+            onClick = { onToggleTheme() },
+            colors = CardDefaults.cardColors(containerColor = panelColor()),
+            modifier = Modifier.fillMaxWidth()
+        ) {
+            Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+                Icon(if (darkTheme) Icons.Filled.LightMode else Icons.Filled.DarkMode, null, tint = Mint)
+                Spacer(Modifier.width(14.dp))
+                Text(
+                    if (darkTheme) tr("Light theme", "Thème clair", "المظهر الفاتح")
+                    else tr("Dark theme", "Thème sombre", "المظهر الداكن"),
+                    color = Paper, style = MaterialTheme.typography.titleMedium
+                )
+            }
+        }
+        secondary.forEach { (key, icon) ->
             Card(
-                onClick = { onOpen(name) },
+                onClick = { onOpen(key) },
                 colors = CardDefaults.cardColors(containerColor = Ink2),
                 modifier = Modifier.fillMaxWidth()
             ) {
                 Row(Modifier.padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
                     Icon(icon, null, tint = Mint)
                     Spacer(Modifier.width(14.dp))
-                    Text(name, color = Paper, style = MaterialTheme.typography.titleMedium)
+                    Text(secondaryLabel(key), color = Paper, style = MaterialTheme.typography.titleMedium)
                     Spacer(Modifier.weight(1f))
                     Icon(Icons.Filled.ChevronRight, null, tint = MaterialTheme.colorScheme.onSurfaceVariant)
                 }

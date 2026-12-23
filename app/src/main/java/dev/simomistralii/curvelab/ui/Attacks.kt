@@ -53,16 +53,18 @@ fun AttacksScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Toy attacks", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("On curves small enough to finish. Measured, not estimated.",
+        Text(tr("Toy attacks", "Attaques jouets", "هجمات على منحنيات صغيرة"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("On curves small enough to finish. Measured, not estimated.",
+                "Sur des courbes assez petites pour finir. Mesuré, pas estimé.",
+                "على منحنيات صغيرة تكفي للانتهاء. مقيسة لا مقدّرة."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            FilterChip(selected = kind == "brute", onClick = { kind = "brute" }, label = { Text("Brute") })
+            FilterChip(selected = kind == "brute", onClick = { kind = "brute" }, label = { Text(tr("Brute", "Force brute", "قوة غاشمة")) })
             FilterChip(selected = kind == "bsgs", onClick = { kind = "bsgs" }, label = { Text("BSGS") })
             FilterChip(selected = kind == "kangaroo", onClick = { kind = "kangaroo" }, label = { Text("Kangaroo") })
         }
-        Text("Interval size", style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
+        Text(tr("Interval size", "Taille de l'intervalle", "حجم الفترة"), style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             listOf(12, 14, 16, 18, 20).forEach { b ->
                 FilterChip(
@@ -73,7 +75,9 @@ fun AttacksScreen(model: AppModel) {
                 )
             }
         }
-        Label("Cap at ${model.effort.maxBits} bits at ${model.effort.label} effort")
+        Label(tr("Cap at ${model.effort.maxBits} bits at ${model.effort.label} effort",
+                "Plafond ${model.effort.maxBits} bits au niveau ${model.effort.label}",
+                "الحد ${model.effort.maxBits} بت عند مستوى ${model.effort.label}"))
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             Button(enabled = !running, onClick = {
@@ -85,33 +89,42 @@ fun AttacksScreen(model: AppModel) {
                 ops = 0; table = 0; found = null; elapsed = 0
                 theory = 2.0 * Math.sqrt(order.toDouble())
                 running = job >= 0
-            }) { Text("Run") }
+            }) { Text(tr("Run", "Lancer", "ابدأ")) }
             OutlinedButton(enabled = running, onClick = {
                 running = false
                 if (job >= 0) Core.call(Native.OP_JOB_CANCEL, "job=$job")
-            }) { Text("Stop") }
+            }) { Text(tr("Stop", "Arrêter", "إيقاف")) }
         }
 
         Panel {
-            SectionTitle("Measured", if (job >= 0) "$ops group ops" else "not started")
+            SectionTitle(tr("Measured", "Mesuré", "المقيس"), if (job >= 0) "$ops" else tr("not started", "pas encore lancé", "لم يبدأ"))
             val started = job >= 0
-            KeyValue("curve order", if (started) order.toString() else "—")
-            KeyValue("theory 2·sqrt(n)", if (started) String.format("%.0f", theory) else "—")
-            KeyValue("table", if (started) table.toString() else "—")
-            KeyValue("elapsed", if (started) "$elapsed ms" else "—")
-            KeyValue("found k", found?.toString() ?: if (running) "searching" else if (job >= 0) "not found" else "—")
+            KeyValue(tr("curve order", "ordre de la courbe", "رتبة المنحنى"), if (started) order.toString() else "—")
+            KeyValue(tr("theory 2·sqrt(n)", "théorie 2·sqrt(n)", "النظري 2·sqrt(n)"), if (started) String.format("%.0f", theory) else "—")
+            KeyValue(tr("table", "table", "الجدول"), if (started) table.toString() else "—")
+            KeyValue(tr("elapsed", "durée", "المدة"), if (started) "$elapsed ms" else "—")
+            KeyValue(tr("found k", "k trouvé", "k الموجود"), found?.toString() ?: if (running) tr("searching", "recherche", "جارٍ البحث") else if (job >= 0) tr("not found", "non trouvé", "لم يُوجد") else "—")
         }
 
         HonestyCard(
-            "This cannot touch a real key",
-            "A 256-bit curve needs about 2^128 group operations. At a billion per second that is " +
-                "longer than the age of the universe, so no amount of phone, GPU or patience closes it. " +
-                "These attacks finish here only because the curves are 12 to 20 bits."
+            tr("This cannot touch a real key", "Ceci ne peut pas atteindre une vraie clé", "هذا لا يمسّ مفتاحًا حقيقيًا"),
+            tr("A 256-bit curve needs about 2^128 group operations. At a billion per second that is " +
+                    "longer than the age of the universe, so no amount of phone, GPU or patience closes it. " +
+                    "These attacks finish here only because the curves are 12 to 20 bits.",
+                "Une courbe de 256 bits demande environ 2^128 opérations de groupe. À un milliard par seconde, " +
+                    "c'est plus long que l'âge de l'univers : ni le téléphone, ni le GPU, ni la patience n'y " +
+                    "changent rien. Ces attaques aboutissent seulement parce que les courbes font 12 à 20 bits.",
+                "منحنى 256 بت يحتاج نحو 2^128 عملية زمرية. وبمليار عملية في الثانية، هذا أطول من عمر الكون، " +
+                    "فلا الهاتف ولا كرت الرسوم ولا الصبر يقطعه. هذه الهجمات تنتهي فقط لأن المنحنيات بين 12 و20 بت.")
         )
         HonestyCard(
-            "Why the GPU is not used",
-            "Sequential big-integer work is the wrong shape for a GPU: each step depends on the last, " +
-                "so thousands of shader cores would sit idle. The GPU here draws the interface only.",
+            tr("Why the GPU is not used", "Pourquoi le GPU n'est pas utilisé", "لماذا لا يُستخدم كرت الرسوم"),
+            tr("Sequential big-integer work is the wrong shape for a GPU: each step depends on the last, " +
+                    "so thousands of shader cores would sit idle. The GPU here draws the interface only.",
+                "Le calcul séquentiel sur grands entiers ne convient pas au GPU : chaque étape dépend de la " +
+                    "précédente, donc des milliers de cœurs resteraient inactifs. Ici le GPU ne dessine que l'interface.",
+                "الحساب المتسلسل على الأعداد الكبيرة لا يناسب كرت الرسوم: كل خطوة تعتمد على ما قبلها، فتبقى آلاف " +
+                    "الأنوية عاطلة. وهنا يرسم الكرت الواجهة فقط."),
             Violet
         )
     }

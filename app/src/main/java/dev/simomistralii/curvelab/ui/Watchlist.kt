@@ -36,12 +36,17 @@ fun WatchlistScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Watchlist", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("${model.watchlist.size} addresses, stored on this phone only.",
+        Text(tr("Watchlist", "Liste de suivi", "قائمة المراقبة"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("${model.watchlist.size} addresses, stored on this phone only.",
+                "${model.watchlist.size} adresses, stockées sur ce téléphone uniquement.",
+                "${model.watchlist.size} عنوانًا، محفوظة على هذا الهاتف وحده."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         if (model.watchlist.isEmpty()) {
-            HonestyCard("Empty", "Add an address from the inspector. Nothing is uploaded and there is no account.", Mint)
+            HonestyCard(tr("Empty", "Vide", "فارغة"),
+                tr("Add an address from the inspector. Nothing is uploaded and there is no account.",
+                    "Ajoutez une adresse depuis l'inspecteur. Rien n'est envoyé et il n'y a pas de compte.",
+                    "أضف عنوانًا من الفاحص. لا شيء يُرفع ولا يوجد حساب."), Mint)
         }
 
         model.watchlist.toList().forEach { entry ->
@@ -64,15 +69,15 @@ fun WatchlistScreen(model: AppModel) {
                     KeyValue("txs", entry.txCount?.toString() ?: "-")
                 }
                 Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                    TextButton(onClick = { editing = entry; editName = entry.name }) { Text("Rename") }
-                    TextButton(onClick = { model.remove(entry) }) { Text("Delete", color = Rose) }
+                    TextButton(onClick = { editing = entry; editName = entry.name }) { Text(tr("Rename", "Renommer", "إعادة تسمية")) }
+                    TextButton(onClick = { model.remove(entry) }) { Text(tr("Delete", "Supprimer", "حذف"), color = Rose) }
                 }
             }
         }
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
-            OutlinedButton(onClick = { exportLauncher.launch("curvelab-watchlist.json") }) { Text("Export") }
-            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) { Text("Import") }
+            OutlinedButton(onClick = { exportLauncher.launch("curvelab-watchlist.json") }) { Text(tr("Export", "Exporter", "تصدير")) }
+            OutlinedButton(onClick = { importLauncher.launch(arrayOf("application/json", "text/plain")) }) { Text(tr("Import", "Importer", "استيراد")) }
         }
 
         if (model.esploraEnabled) {
@@ -92,10 +97,10 @@ fun WatchlistScreen(model: AppModel) {
     editing?.let { e ->
         AlertDialog(
             onDismissRequest = { editing = null },
-            title = { Text("Rename") },
+            title = { Text(tr("Rename", "Renommer", "إعادة تسمية")) },
             text = { OutlinedTextField(value = editName, onValueChange = { editName = it }, singleLine = true) },
-            confirmButton = { TextButton(onClick = { model.rename(e, editName); editing = null }) { Text("Save") } },
-            dismissButton = { TextButton(onClick = { editing = null }) { Text("Cancel") } }
+            confirmButton = { TextButton(onClick = { model.rename(e, editName); editing = null }) { Text(tr("Save", "Enregistrer", "حفظ")) } },
+            dismissButton = { TextButton(onClick = { editing = null }) { Text(tr("Cancel", "Annuler", "إلغاء")) } }
         )
     }
 }

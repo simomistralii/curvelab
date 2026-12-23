@@ -25,8 +25,8 @@ fun WallScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("The wall", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("Log scale. The measured number is from your last run; the bar is 2^128.",
+        Text(tr("The wall", "Le mur", "الجدار"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("Log scale. The measured number is from your last run; the bar is 2^128.", "Échelle logarithmique. Le nombre mesuré vient de votre dernière exécution ; la barre est 2^128.", "مقياس لوغاريتمي. الرقم المقيس من آخر تشغيل لك، والعمود هو 2^128."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Canvas(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(18.dp))) {
@@ -72,21 +72,21 @@ fun WallScreen(model: AppModel) {
         }
 
         Panel {
-            SectionTitle("Measured, not modelled")
+            SectionTitle(tr("Measured, not modelled", "Mesuré, pas modélisé", "مقيس لا مُنمذج"))
             if (last == null) {
                 Text("Run an attack first. This chart plots the operations it actually counted.",
                     style = MaterialTheme.typography.bodySmall, color = Paper.copy(alpha = 0.85f))
             } else {
-                KeyValue("last run", "${last.kind} at ${last.bits} bits")
-                KeyValue("measured ops", "${last.ops}")
+                KeyValue(tr("last run", "dernière exécution", "آخر تشغيل"), "${last.kind} at ${last.bits} bits")
+                KeyValue(tr("measured ops", "opérations mesurées", "العمليات المقيسة"), "${last.ops}")
                 KeyValue("2^128", "3.4e38")
                 val decades = if (measured > 0) log10(bar) - log10(measured) else 0.0
-                KeyValue("gap", String.format("%.1f orders of magnitude", decades))
+                KeyValue(tr("gap", "écart", "الفجوة"), String.format("%.1f", decades))
             }
         }
 
         HonestyCard(
-            "What the gap means",
+            tr("What the gap means", "Ce que l'écart signifie", "ماذا تعني الفجوة"),
             "The chart uses the operations your run counted, so the distance to the bar is arithmetic, " +
                 "not a claim about the future. At a billion operations per second the 2^128 bar is about " +
                 "10^22 years; the run you just did finished in milliseconds because its curve is 12 to 20 bits."

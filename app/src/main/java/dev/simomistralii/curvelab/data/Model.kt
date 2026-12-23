@@ -72,6 +72,14 @@ class Store(context: Context) {
         }
         set(v) { prefs.edit().putString("effort", v.name).apply() }
 
+    var darkTheme: Boolean
+        get() = prefs.getBoolean("dark", true)
+        set(v) { prefs.edit().putBoolean("dark", v).apply() }
+
+    var lang: String
+        get() = prefs.getString("lang", "en")!!
+        set(v) { prefs.edit().putString("lang", v).apply() }
+
     var esploraEnabled: Boolean
         get() = prefs.getBoolean("esplora", false)
         set(v) { prefs.edit().putBoolean("esplora", v).apply() }

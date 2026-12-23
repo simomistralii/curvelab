@@ -104,18 +104,25 @@ class ScreenshotTest {
                 2 -> JSONObject().put("ok", true).put("points", points).toString()
                 3 -> JSONObject().put("ok", true).put("k", k).put("steps", steps).toString()
                 8 -> """{"ok":true,"engine":"secp256k1-rust"}"""
+                9 -> """{"ok":true,"network":"mainnet","depth":2,"child":2147483648,"fingerprint":"3442193e","chain":"873dff81c02f525623fd1fe5167eac3a55a049de3d314bb42ee227ffed37d508","pubkey":"03a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd","p2wpkh":"bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3","p2pkh":"1JQheacLPdM5ySCkrZkV66G2ApAXe1mqLj","p2tr":"bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0"}"""
+                10 -> """{"ok":true,"path":"0","xpub":"xpub6ASuArnXKPbfEwhqN6e3mwBcDTgzisQN1wXN9BJcM47sSikHjJf3UFHKkNAWbWMiGj7Wf5uMash7SyYq527Hqck2AxYysAA7xmALppuCkwQ","depth":3,"pubkey":"02f8b6c1d1f4e2a4f0b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c","p2wpkh":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq","p2pkh":"1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2","p2tr":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr","children":[{"index":0,"pubkey":"02aa","p2wpkh":"bc1qchild0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"index":1,"pubkey":"02bb","p2wpkh":"bc1qchild1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"index":2,"pubkey":"02cc","p2wpkh":"bc1qchild2cccccccccccccccccccccccccccccccccc"}]}"""
                 else -> """{"ok":false,"error":"not rendered"}"""
             }
         }
     }
 
-    private fun shoot(name: String, content: @androidx.compose.runtime.Composable () -> Unit) {
+    private fun shoot(
+        name: String,
+        lang: dev.simomistralii.curvelab.ui.Lang = dev.simomistralii.curvelab.ui.Lang.EN,
+        content: @androidx.compose.runtime.Composable () -> Unit,
+    ) {
         cannedCore()
-        val model = AppModel(ApplicationProvider.getApplicationContext())
         compose.setContent {
-            CurveLabTheme(dark = true) {
-                Box(Modifier.fillMaxSize().background(Ink).testTag("root")) {
-                    content()
+            dev.simomistralii.curvelab.ui.DirectionalContent(lang) {
+                CurveLabTheme(dark = true) {
+                    Box(Modifier.fillMaxSize().background(Ink).testTag("root")) {
+                        content()
+                    }
                 }
             }
         }
@@ -140,4 +147,25 @@ class ScreenshotTest {
     @Test fun watchlist() = shoot("04-watchlist") { WatchlistScreen(AppModel(ApplicationProvider.getApplicationContext())) }
     @Test fun selftest() = shoot("05-selftest") { SelftestScreen(AppModel(ApplicationProvider.getApplicationContext())) }
     @Test fun timing() = shoot("06-timing") { TimingScreen(AppModel(ApplicationProvider.getApplicationContext())) }
+
+    @Test fun explorer() = shoot("07-bip32") {
+        ExplorerScreen(AppModel(ApplicationProvider.getApplicationContext()))
+    }
+
+    private fun seeded(): AppModel {
+        val m = AppModel(ApplicationProvider.getApplicationContext())
+        m.addRun("bsgs", 16, 65287, 812, 46, 4242, "Normal", false)
+        m.addRun("kangaroo", 16, 65287, 1490, 88, 4242, "Normal", false)
+        m.addRun("brute", 16, 65287, 4242, 260, 4242, "Normal", false)
+        return m
+    }
+
+    @Test fun history() = shoot("08-history") { HistoryScreen(seeded()) }
+    @Test fun wall() = shoot("09-wall") { WallScreen(seeded()) }
+    @Test fun race() = shoot("10-race") { RaceScreen(seeded()) }
+    @Test fun measurements() = shoot("11-measurements") { MeasurementsScreen(AppModel(ApplicationProvider.getApplicationContext())) }
+    @Test fun arabicInspector() = shoot("12-inspector-ar", dev.simomistralii.curvelab.ui.Lang.AR) {
+        InspectorScreen(AppModel(ApplicationProvider.getApplicationContext()),
+            initialAddress = "bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4")
+    }
 }

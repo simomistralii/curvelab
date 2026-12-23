@@ -113,18 +113,18 @@ fun MeasurementsScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text("Measurements", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("A fixed 30-second protocol at the current effort level. This is how the unmeasured numbers stop being unmeasured.",
+        Text(tr("Measurements", "Mesures", "القياسات"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("A fixed 30-second protocol at the current effort level. This is how the unmeasured numbers stop being unmeasured.", "Un protocole fixe de 30 secondes au niveau d'effort courant. C'est ainsi que les nombres non mesurés cessent de l'être.", "بروتوكول ثابت لثلاثين ثانية عند مستوى الجهد الحالي. وهكذا تكفّ الأرقام غير المقيسة عن ذلك."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Button(enabled = !running, onClick = { running = true; progress = 0f }) {
-            Text(if (running) "Measuring…" else "Run the protocol (30 s)")
+            Text(if (running) tr("Measuring…", "Mesure…", "جارٍ القياس…") else tr("Run the protocol (30 s)", "Lancer le protocole (30 s)", "شغّل البروتوكول (30 ثانية)"))
         }
         if (running) LinearProgressIndicator(progress = { progress }, modifier = Modifier.fillMaxWidth())
 
         (last ?: model.measurements.firstOrNull())?.let { m ->
             Panel(accent = Mint) {
-                SectionTitle("Result", m.effort + " effort")
+                SectionTitle(tr("Result", "Résultat", "النتيجة"), m.effort)
                 KeyValue("duration", "${m.durationMs} ms")
                 KeyValue("group ops", m.ops.toString())
                 KeyValue("process PSS", "${m.pssKb} KB")
@@ -141,7 +141,7 @@ fun MeasurementsScreen(model: AppModel) {
 
         if (model.measurements.size > 1) {
             Panel {
-                SectionTitle("By effort level", "${model.measurements.size} runs")
+                SectionTitle(tr("By effort level", "Par niveau d'effort", "حسب مستوى الجهد"), "${model.measurements.size}")
                 model.measurements.groupBy { it.effort }.forEach { (effort, list) ->
                     val avg = list.averageBy { it.drainMahPerHour }
                     val ops = list.averageBy { it.ops.toDouble() }
@@ -151,7 +151,7 @@ fun MeasurementsScreen(model: AppModel) {
         }
 
         HonestyCard(
-            "What this protocol can and cannot tell you",
+            tr("What this protocol can and cannot tell you", "Ce que ce protocole peut dire et ne peut pas dire", "ما يستطيع هذا البروتوكول قوله وما لا يستطيعه"),
             "PSS is sampled once at the end, so it is the process footprint, not a per-screen peak. " +
                 "Frame durations come from the system's own aggregator for this activity, so they include " +
                 "everything the screen did. The charge counter is coarse: on a 30-second run it may not " +
@@ -161,7 +161,7 @@ fun MeasurementsScreen(model: AppModel) {
 
         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
             OutlinedButton(onClick = { exportLauncher.launch("curvelab-measurements.json") },
-                enabled = model.measurements.isNotEmpty()) { Text("Export") }
+                enabled = model.measurements.isNotEmpty()) { Text(tr("Export", "Exporter", "تصدير")) }
         }
     }
 }

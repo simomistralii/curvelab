@@ -36,8 +36,10 @@ fun SelftestScreen(model: AppModel) {
 
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Text("Selftest", style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text("$passed of $total known-answer checks pass. Each result is recomputed on the device, not cached.",
+        Text(tr("Selftest", "Autotest", "اختبار ذاتي"), style = MaterialTheme.typography.headlineSmall, color = Paper)
+        Text(tr("$passed of $total known-answer checks pass. Each result is recomputed on the device, not cached.",
+                "$passed sur $total tests à réponse connue passent. Chaque résultat est recalculé sur l'appareil, pas mis en cache.",
+                "$passed من $total اختبارًا بمخرجات معروفة تنجح. وكل نتيجة تُعاد حسابتها على الجهاز، لا من ذاكرة مؤقتة."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         checks.forEach { c ->
@@ -47,15 +49,15 @@ fun SelftestScreen(model: AppModel) {
                     Text(c.name, style = MaterialTheme.typography.titleSmall, color = Paper,
                         modifier = Modifier.weight(1f))
                     Text(
-                        when (c.status) { "pass" -> "pass"; "limitation" -> "not checked"; else -> "FAIL" },
+                        when (c.status) { "pass" -> tr("pass", "réussi", "ناجح"); "limitation" -> tr("not checked", "non vérifié", "غير مُتحقَّق"); else -> tr("FAIL", "ÉCHEC", "فشل") },
                         color = accent, style = MaterialTheme.typography.labelLarge)
                 }
                 Spacer(Modifier.height(4.dp))
-                Label("expected  ${c.expected}")
+                Label(tr("expected", "attendu", "المتوقع") + "  " + c.expected)
                 Mono(c.actual, 11, if (c.pass) Paper.copy(alpha = 0.8f) else Rose)
-                Label("source: ${c.source}")
+                Label(tr("source", "source", "المصدر") + ": " + c.source)
             }
         }
-        Label("Engine: " + runCatching { org.json.JSONObject(Core.call(8, "")).optString("engine", "unknown") }.getOrDefault("unknown") + " · every check recomputed on this device")
+        Label(tr("Engine", "Moteur", "المحرّك") + ": " + runCatching { org.json.JSONObject(Core.call(8, "")).optString("engine", "unknown") }.getOrDefault("unknown") + " · every check recomputed on this device")
     }
 }
