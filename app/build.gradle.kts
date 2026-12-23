@@ -34,8 +34,8 @@ android {
         applicationId = "dev.simomistralii.curvelab"
         minSdk = 26
         targetSdk = 34
-        versionCode = 3
-        versionName = "0.3.0"
+        versionCode = 4
+        versionName = "0.4.0"
         // 0.2.0 shipped arm64 only, so it would not install on a 32-bit phone and
         // would not run in an emulator. build-native.sh builds all three.
         ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
