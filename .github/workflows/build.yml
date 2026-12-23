@@ -70,28 +70,28 @@ jobs:
         run: ./build-native.sh
       # The secrets context is not available in a step-level if, so the
       # condition lives in the shell where it is allowed and visible in the log.
-      - name: Materialise the signing key from secrets
-        env:
-          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
-        run: |
-          if [ -z "${KEYSTORE_B64:-}" ]; then
-            echo "No KEYSTORE_B64 secret: this run will build unsigned only."
-            exit 0
-          fi
-          mkdir -p .signing
-          printf '%s' "$KEYSTORE_B64" | base64 -d > .signing/curvelab-release.jks
-          test -s .signing/curvelab-release.jks && echo "signing key materialised"
+      # The signing secrets must be in the env of the BUILD step itself: the
+      # Gradle configuration reads KEYSTORE_B64 to decide whether to sign.
       - name: Assemble release
         env:
+          KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
-        run: ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
-      - name: Report signing state
         run: |
-          if [ -f .signing/curvelab-release.jks ]; then
-            echo "signed release built"
-          else
-            echo "unsigned release built (no signing secret present)"
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "::error::No KEYSTORE_B64 secret: refusing to publish an unsigned release"
+            exit 1
           fi
+          ./gradlew assembleRelease --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
+      # Check the artefact, not a file's existence: an unsigned APK here would
+      # otherwise look like a successful signed build.
+      - name: Verify the release APK is signed
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          echo "checking $APK"
+          if printf '%s' "$APK" | grep -q unsigned; then
+            echo "::error::the release APK is unsigned"; exit 1
+          fi
+          "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
       - uses: actions/upload-artifact@v4
         with:
           name: curvelab-release-apk
