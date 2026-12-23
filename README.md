@@ -74,4 +74,4 @@ cd native && cargo test
 
 ## Licence
 
-MIT.
+MIT, and the full text is in [LICENSE](LICENSE). Copyright (c) 2026 Simo Ka.
