@@ -1,0 +1,56 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 880 260" width="880" height="260" role="img" aria-label="Curve Lab: secp256k1 in your hand">
+  <defs>
+    <linearGradient id="sky" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#0B0F14"/>
+      <stop offset="60%" stop-color="#121822"/>
+      <stop offset="100%" stop-color="#0B0F14"/>
+    </linearGradient>
+    <linearGradient id="mint" x1="0" y1="0" x2="1" y2="0">
+      <stop offset="0%" stop-color="#3DE0C0"/>
+      <stop offset="100%" stop-color="#9B8CFF"/>
+    </linearGradient>
+    <filter id="glow" x="-50%" y="-50%" width="200%" height="200%">
+      <feGaussianBlur stdDeviation="3.2" result="b"/>
+      <feMerge><feMergeNode in="b"/><feMergeNode in="SourceGraphic"/></feMerge>
+    </filter>
+  </defs>
+
+  <rect width="880" height="260" rx="20" fill="url(#sky)"/>
+
+  <!-- the curve y^2 = x^3 + 7 over the reals, the shape the lab is named for -->
+  <g transform="translate(596,130)" fill="none" stroke="url(#mint)" stroke-width="2.4" filter="url(#glow)">
+    <path d="M -36 0 C -30 -44, -8 -74, 20 -88 C 60 -108, 120 -118, 170 -122" opacity="0.95"/>
+    <path d="M -36 0 C -30 44, -8 74, 20 88 C 60 108, 120 118, 170 122" opacity="0.95"/>
+  </g>
+  <!-- a point walking the curve: the visualiser, one doubling at a time -->
+  <circle r="6" fill="#3DE0C0" filter="url(#glow)">
+    <animateMotion dur="7s" repeatCount="indefinite"
+      path="M 560 130 C 566 86, 588 56, 616 42 C 656 22, 716 12, 766 8 M 766 252 C 716 248, 656 238, 616 218 C 588 204, 566 174, 560 130"/>
+    <animate attributeName="opacity" values="0.2;1;1;0.2" dur="7s" repeatCount="indefinite"/>
+  </circle>
+
+  <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
+    <text x="48" y="78" font-size="40" fill="#EDF2F7" font-weight="700">Curve&#160;Lab</text>
+    <text x="50" y="108" font-size="15" fill="#9FB0C3">secp256k1, addresses, toy attacks and timing &#8212; on the phone in your hand</text>
+
+    <g font-size="13" fill="#3DE0C0">
+      <text x="50" y="150">84 vectors pass</text>
+      <text x="196" y="150" fill="#9B8CFF">8&#8211;63 bit searches</text>
+      <text x="356" y="150" fill="#FFC46B">2^128 away from a real key</text>
+    </g>
+
+    <!-- the wall, drawn to scale on a log axis: 1 .. 2^128 -->
+    <g transform="translate(50,186)">
+      <rect x="0" y="0" width="470" height="10" rx="5" fill="#1B2430"/>
+      <rect x="0" y="0" width="70" height="10" rx="5" fill="#3DE0C0">
+        <animate attributeName="width" values="6;70;70" dur="4s" repeatCount="indefinite"/>
+      </rect>
+      <rect x="466" y="-6" width="4" height="22" fill="#FF7A90"/>
+      <text x="0" y="32" font-size="11" fill="#9FB0C3">1</text>
+      <text x="56" y="32" font-size="11" fill="#3DE0C0">2^63 measured here</text>
+      <text x="398" y="32" font-size="11" fill="#FF7A90">2^128 the wall</text>
+    </g>
+
+    <text x="50" y="238" font-size="11" fill="#4A5A6A">three languages &#183; right-to-left &#183; everything computed on the device</text>
+  </g>
+</svg>

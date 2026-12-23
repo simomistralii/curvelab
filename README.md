@@ -1,3 +1,15 @@
+<p align="center">
+  <img src="docs/banner.svg" alt="Curve Lab: secp256k1, addresses, toy attacks and timing, on the phone in your hand" width="880">
+</p>
+
+<p align="center">
+  <a href="https://github.com/simomistralii/curvelab/actions/workflows/build.yml"><img alt="build" src="https://github.com/simomistralii/curvelab/actions/workflows/build.yml/badge.svg"></a>
+  <img alt="Android 8 and up" src="https://img.shields.io/badge/Android-8%2B-3DE0C0">
+  <img alt="arm64, arm32, x86_64" src="https://img.shields.io/badge/ABIs-arm64%20%C2%B7%20arm32%20%C2%B7%20x86__64-9B8CFF">
+  <img alt="84 core tests" src="https://img.shields.io/badge/core%20tests-84-3DE0C0">
+  <img alt="MIT" src="https://img.shields.io/badge/licence-MIT-9FB0C3">
+</p>
+
 # Curve Lab
 
 An Android app that puts elliptic-curve work in your hand: decode a Bitcoin
@@ -5,73 +17,116 @@ address, watch a scalar multiplication happen one doubling at a time, run the
 classical attacks on curves small enough to finish, check the implementation
 against published vectors, and measure timing on the device you are holding.
 
+It is a research and verification lab. It measures, it verifies, and it says
+what it cannot see. It breaks nothing and it calls nothing safe.
+
 Everything is computed on the phone. There is no account, no analytics and no
-crash reporting.
+crash reporting. One feature can use the network, it is off until you turn it
+on, and it names the server it would use.
 
 ## What is in it
 
 | Screen | What it does |
 | --- | --- |
-| Inspector | Decodes Base58Check and Bech32/Bech32m addresses into type, network, payload, scriptPubKey and what can spend them |
-| Curve | Draws y² = x³ + 2x + 3 mod 97 and steps through every doubling and addition of k·G, showing the intermediate points |
-| Attacks | Brute force, baby-step giant-step and Pollard's kangaroo on 12 to 20 bit curves, stepped so the work is visible, with measured operations next to the theory |
-| Watchlist | A local list of addresses: add, rename, delete, inspect as a set, export and import as a plain file |
-| Selftest | The published vectors the implementation is judged by, each with expected, actual and source |
-| Timing | Fixed versus varying scalar on secp256k1, Welch t, and a detection limit rather than a pass mark |
+| Inspector | Decodes Base58Check, Bech32 and Bech32m addresses into type, network, payload, scriptPubKey and what can spend them. Pastes or scans. |
+| Scan | Reads a QR code with an embedded decoder, no Play Services, and keeps reading: point it at another code and the answer changes. |
+| Curve | Draws y² = x³ + 7 mod 97, a curve of prime order 79, and steps through every doubling and addition of k·G with the intermediate points. |
+| Attacks | Brute force, baby-step giant-step and Pollard's kangaroo from 8 to 63 bits, stepped so the work is visible, with the engine's own cost estimate beside what it measured. Keeps running with the screen closed. |
+| Race | The same instance solved three ways, timed the same way, which declines to rank two runs within 5% of each other. |
+| The wall | Your measured operation count and 2^128 on one log axis. |
+| Watchlist | A local list of addresses: add, rename, delete, inspect as a set, export and import. An optional balance lookup, off by default, through an Esplora server you choose. |
+| BIP-32 | Parses an xpub and derives children, with the P2PKH, P2WPKH and BIP-86 taproot address of each. |
+| Selftest | The published vectors the implementation is judged by, each with expected, actual and source, and the gaps named as gaps. |
+| Timing | Fixed versus varying scalar on secp256k1, Welch t, and a detection limit rather than a pass mark. |
+| Measurements | What this phone actually did: operation rates per effort level, kept and exportable. |
+| History | Every run, with a shareable proof card that carries its own caveat. |
+
+Three languages, English, French and Arabic, with the interface in
+right-to-left when Arabic is chosen. Addresses and hex stay left-to-right.
 
 ## What it cannot do
 
 **It cannot break a real key.** A 256-bit curve needs about 2^128 group
-operations. The attacks here finish because the curves are 12 to 20 bits; the
-screen says so where you would try.
+operations. The searches here finish because the curves are 8 to 63 bits. The
+engine refuses a larger size with an error naming its range instead of handing
+back a smaller curve, and the Attacks screen prints the gap in the same units it
+just measured.
 
-**It is not constant-time.** The scalar multiplication branches on the scalar
-and indexes a table. That is fine for a lab and wrong for production
-cryptography. The timing screen measures exactly this leak, which is the point:
-it is the method working, not a bug.
+**63 bits is the ceiling, and it is a real wall, not a setting.** Each extra bit
+doubles brute force and multiplies the square-root methods by about 1.41. On a
+phone-class core at roughly a million group operations a second, 48 bits is
+seconds, 54 bits is minutes, 63 bits is an hour or two, and 128 bits is longer
+than the age of the universe.
+
+**It is not constant-time where the Timing screen points.** `k1::scalar_mul`
+branches on the scalar and indexes a table. That is deliberate: the Timing screen
+measures exactly that leak. Anything that handles a secret scalar, which means
+signing and private BIP-32 derivation, goes through `k1::scalar_mul_ct` instead,
+which processes every window and selects from the table with a mask.
+
+**The Timing screen is not the full dudect protocol.** It is a two-class Welch t
+test in that spirit. It does not replicate a finding in fresh runs, it subtracts
+no local median, it times no control operations, and its detection limit is
+computed from the two classes' variance rather than measured by inserting known
+delays. The screen says so, and `SOUNDNESS.md` records what follows from that.
 
 **It does not know what is behind a P2SH or P2WSH address.** An address commits
-to a hash. What spends it is only known to whoever holds the script.
+to a hash. What spends it is known only to whoever holds the script.
 
 **It cannot recover funds, sign for you, or touch a wallet.** There is no key
-import, no signing UI and no network wallet.
+import, no signing interface and no network wallet.
 
 ## The optional network call
 
 One feature can use the network: balance and history lookups for the watchlist,
-through a public Esplora endpoint. It is off by default, it names the server it
-uses, and it says that the server is third-party and rate-limited. When it is
-on, the addresses you watch are sent to that server. Nothing else in the app
-makes a network request.
+through an Esplora endpoint. It is off by default, it names the server it uses,
+and when it is on, the addresses you watch are sent to that server.
+
+The server is yours to choose, and your own node works: a public endpoint is
+only the default. A node on a home network usually has no certificate, so there
+is a second switch for plain http, off until you turn it on, and the lookup
+refuses an http server while it is off rather than failing silently.
 
 Balance checks go through WorkManager, so they run at the system's discretion:
 roughly every 15 minutes at best, later when the device is idle or low on
 battery. The list is not a live feed and does not claim to be.
 
+Nothing else in the app makes a network request.
+
 ## Build
 
 ```sh
-./toolchain-setup.sh     # JDK 17, Android SDK 34, NDK r27c, Rust — no root needed
-./build-native.sh        # Rust core for arm64 + the JNI shim
-gradle assembleDebug     # or assembleRelease with keystore.properties present
+./toolchain-setup.sh     # JDK 17, Android SDK 34, NDK r27c, Rust - no root needed
+./build-native.sh        # the Rust core and the JNI shim, for all three ABIs
+./gradlew assembleDebug  # or assembleRelease with keystore.properties present
 ```
 
-The native core is `native/` (Rust, no dependencies). The UI is `app/`
-(Kotlin, Compose, Material 3). The JNI boundary is one function in
+The native core is `native/` (Rust, no dependencies). The UI is `app/` (Kotlin,
+Compose, Material 3). The JNI boundary is one function in
 `native/jni/jni_shim.c`; everything else crosses as a string.
 
-The compiled `libcurvelab.so` is not committed. It is built by `build-native.sh`
-into `app/src/main/jniLibs/`, so a checkout always builds the library from the
-source next to it instead of running a binary of unknown age.
+`build-native.sh` builds arm64-v8a, armeabi-v7a and x86_64, links each library
+for a 16 KB page, and fails the build if one comes out aligned for 4 KB, because
+a 16 KB-page device refuses such a library and the app would fall back to
+"native core not available" with nothing to explain it.
+
+The compiled `libcurvelab.so` is not committed. A checkout always builds the
+library from the source next to it instead of running a binary of unknown age.
 
 ## Tests
 
 ```sh
-cd native && cargo test
+cd native && cargo test        # 84 tests, the full vector suite the Selftest screen shows
+./gradlew :app:testDebugUnitTest   # renders every screen into screenshots/
 ```
 
-17 tests, which include the full vector suite the Selftest screen shows.
+The core suite includes BIP-32 vectors 1, 2 and 3, BIP-86's taproot addresses,
+the BIP-173 and BIP-350 valid and invalid lists with their stated reasons,
+Bitcoin Core's base58 pairs, FIPS 180-4 and RFC 4231 digests, SEC 2 multiples of
+G, and malformed signatures, DER encodings and addresses that must be refused.
+Tests that compare this code against itself rather than against a published
+value say so in their name.
 
 ## Licence
 
-MIT, and the full text is in [LICENSE](LICENSE). Copyright (c) 2026 Simo Ka.
+MIT. See [LICENSE](LICENSE).
