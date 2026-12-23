@@ -34,9 +34,11 @@ android {
         applicationId = "dev.simomistralii.curvelab"
         minSdk = 26
         targetSdk = 34
-        versionCode = 2
-        versionName = "0.2.0"
-        ndk { abiFilters += listOf("arm64-v8a") }
+        versionCode = 3
+        versionName = "0.3.0"
+        // 0.2.0 shipped arm64 only, so it would not install on a 32-bit phone and
+        // would not run in an emulator. build-native.sh builds all three.
+        ndk { abiFilters += listOf("arm64-v8a", "armeabi-v7a", "x86_64") }
     }
     signingConfigs {
         if (ksFile != null) {
@@ -59,7 +61,15 @@ android {
         targetCompatibility = JavaVersion.VERSION_17
     }
     kotlinOptions { jvmTarget = "17" }
-    buildFeatures { compose = true }
+    buildFeatures {
+        compose = true
+        // The network User-Agent names the real version instead of a string that
+        // went stale the first time the version changed.
+        buildConfig = true
+    }
+    // Uncompressed and page-aligned in the APK, which is what lets a 16 KB-page
+    // device map the library instead of refusing to load it.
+    packaging { jniLibs { useLegacyPackaging = false } }
     packaging { resources { excludes += "/META-INF/{AL2.0,LGPL2.1}" } }
     testOptions {
         unitTests {

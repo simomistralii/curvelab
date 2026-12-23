@@ -24,6 +24,18 @@ object Native {
     const val OP_XPUB_PARSE = 9
     const val OP_XPUB_DERIVE = 10
 
+    /**
+     * The interval sizes the attack engine carries, mirroring MIN_BITS and
+     * MAX_BITS in native/src/toy.rs. Op 4 returns both in its answer and refuses
+     * anything outside them, so these are for drawing the control, not for
+     * deciding: the core has the last word.
+     *
+     * 63 rather than 64 because the order crosses the JNI boundary as a JSON
+     * number and is read here as a signed 64-bit Long.
+     */
+    const val MIN_BITS = 8
+    const val MAX_BITS = 63
+
     @JvmStatic private external fun nativeCall(op: Int, input: String): String
 
     fun call(op: Int, input: String): String =

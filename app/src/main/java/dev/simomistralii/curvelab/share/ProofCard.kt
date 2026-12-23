@@ -23,11 +23,20 @@ import java.util.Locale
  * without it.
  */
 object ProofCard {
-    private const val CAVEAT =
-        "Toy curve only. This measures 12-20 bit curves; it says nothing about a 256-bit key, " +
+    // The card is an image that leaves the app, so its caveat follows the
+    // language the app is set to rather than going out in English whatever the
+    // rest of the screen said.
+    private fun caveat(lang: String): String = when (lang) {
+        "fr" -> "Courbe jouet uniquement. Ceci mesure des courbes de 8 à 63 bits ; cela ne dit rien " +
+            "d'une clé de 256 bits, qui demande environ 2^128 opérations. Mesuré sur l'appareil nommé ci-dessus, par cette application."
+        "ar" -> "منحنى صغير فقط. هذا يقيس منحنيات من 8 إلى 63 بت، ولا يقول شيئًا عن مفتاح 256 بت " +
+            "الذي يحتاج نحو 2^128 عملية. مقيس على الجهاز المذكور أعلاه بهذا التطبيق."
+        else -> "Toy curve only. This measures 8-63 bit curves; it says nothing about a 256-bit key, " +
             "which needs about 2^128 operations. Measured on the device named above, by this app."
+    }
 
-    fun share(context: Context, run: RunRecord, device: String): Result<File> = runCatching {
+    fun share(context: Context, run: RunRecord, device: String, lang: String = "en"): Result<File> = runCatching {
+        val CAVEAT = caveat(lang)
         require(CAVEAT.isNotBlank()) { "the caveat must travel with the card" }
         val w = 1080
         val h = 1500

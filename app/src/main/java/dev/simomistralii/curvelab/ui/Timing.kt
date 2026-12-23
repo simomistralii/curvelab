@@ -72,6 +72,23 @@ fun TimingScreen(model: AppModel) {
         }
 
         HonestyCard(
+            tr("What this screen does not see", "Ce que cet écran ne voit pas", "ما لا تراه هذه الشاشة"),
+            tr("This is a two-class Welch t test in the spirit of dudect, not the full protocol. It does not " +
+                    "replicate a finding in fresh runs, it does not subtract a local median before measuring, " +
+                    "it times no control operations, and its detection limit is computed from the two classes' " +
+                    "own variance rather than measured by inserting known delays. A result here is one run on " +
+                    "one core with no pinning and no control of the clock speed.",
+                "Ceci est un test t de Welch à deux classes dans l'esprit de dudect, pas le protocole complet. " +
+                    "Il ne reproduit pas un résultat dans de nouvelles exécutions, ne soustrait pas de médiane " +
+                    "locale avant la mesure, ne chronomètre aucune opération témoin, et sa limite de détection " +
+                    "est calculée depuis la variance des deux classes plutôt que mesurée en insérant des retards " +
+                    "connus. Un résultat ici, c'est une exécution sur un cœur, sans épinglage ni contrôle de la fréquence.",
+                "هذا اختبار تي ويلش بفئتين على نهج dudect، لا البروتوكول الكامل. فهو لا يعيد التحقّق في تشغيلات " +
+                    "جديدة، ولا يطرح وسيطًا محليًا قبل القياس، ولا يقيس عمليات ضابطة، وحدّ الكشف فيه محسوب من تباين " +
+                    "الفئتين لا مقيس بإدخال تأخيرات معلومة. والنتيجة هنا تشغيل واحد على نواة واحدة، بلا تثبيت ولا تحكّم في التردد."),
+            Amber
+        )
+        HonestyCard(
             tr("What this number means", "Ce que ce nombre veut dire", "ماذا يعني هذا الرقم"),
             tr("A timing difference smaller than the detection limit could not have been seen with this " +
                     "many samples, so it says nothing either way. A |t| above 4.5 means a difference was " +

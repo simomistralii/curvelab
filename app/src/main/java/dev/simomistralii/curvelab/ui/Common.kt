@@ -1,26 +1,51 @@
 package dev.simomistralii.curvelab.ui
 
+import androidx.compose.animation.animateColorAsState
+import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
+import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.font.FontFamily
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import kotlin.math.abs
+import kotlin.math.floor
+import kotlin.math.log10
+import kotlin.math.pow
 
+/**
+ * A panel. The accent is drawn as a hairline and a tint along the top edge: it
+ * was a parameter that every screen passed and nothing used, so a panel marked
+ * Rose for a failure looked exactly like one marked Mint for a result. The
+ * surface follows the theme, so the light theme is not a dark card on a white
+ * page.
+ */
 @Composable
 fun Panel(modifier: Modifier = Modifier, accent: Color = Mint, content: @Composable ColumnScope.() -> Unit) {
     Column(
         modifier
             .fillMaxWidth()
             .clip(RoundedCornerShape(20.dp))
-            .background(Ink2)
+            .background(panelColor())
+            .border(1.dp, accent.copy(alpha = 0.22f), RoundedCornerShape(20.dp))
+            .background(
+                Brush.verticalGradient(
+                    0f to accent.copy(alpha = 0.10f),
+                    0.35f to Color.Transparent,
+                )
+            )
             .padding(16.dp),
         content = content
     )
@@ -29,30 +54,33 @@ fun Panel(modifier: Modifier = Modifier, accent: Color = Mint, content: @Composa
 @Composable
 fun SectionTitle(text: String, trailing: String? = null) {
     Row(Modifier.fillMaxWidth(), horizontalArrangement = Arrangement.SpaceBetween) {
-        Text(text, style = MaterialTheme.typography.titleMedium, color = Paper)
+        Text(text, style = MaterialTheme.typography.titleMedium, color = MaterialTheme.colorScheme.onSurface)
         if (trailing != null) {
-            Text(trailing, style = MaterialTheme.typography.labelMedium, color = Mint)
+            Text(trailing, style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.primary)
         }
     }
     Spacer(Modifier.height(6.dp))
 }
 
 @Composable
-fun Mono(text: String, size: Int = 12, color: Color = Paper) {
+fun Mono(text: String, size: Int = 12, color: Color = MaterialTheme.colorScheme.onSurface) {
     Text(text, fontFamily = FontFamily.Monospace, fontSize = size.sp, color = color)
 }
 
 @Composable
-fun Label(text: String, color: Color = Color(0xFF9FB0C3)) {
+fun Label(text: String, color: Color = MaterialTheme.colorScheme.onSurfaceVariant) {
     Text(text, style = MaterialTheme.typography.labelMedium, color = color)
 }
 
 @Composable
 fun KeyValue(k: String, v: String) {
-    Row(Modifier.fillMaxWidth().padding(vertical = 2.dp)) {
-        Text(k, modifier = Modifier.width(88.dp), style = MaterialTheme.typography.labelMedium,
-            color = Color(0xFF9FB0C3))
-        Text(v, style = MaterialTheme.typography.bodyMedium, color = Paper, fontWeight = FontWeight.Medium)
+    Row(Modifier.fillMaxWidth().padding(vertical = 3.dp), verticalAlignment = Alignment.CenterVertically) {
+        Text(k, modifier = Modifier.width(96.dp), style = MaterialTheme.typography.labelMedium,
+            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        // Figures are the point of this app, so they get the monospace face: a
+        // digit keeps its column when the number changes under your eyes.
+        Text(v, fontFamily = FontFamily.Monospace, fontSize = 13.sp,
+            color = MaterialTheme.colorScheme.onSurface, fontWeight = FontWeight.Medium)
     }
 }
 
@@ -63,10 +91,77 @@ fun HonestyCard(title: String, body: String, accent: Color = Amber) {
             .fillMaxWidth()
             .clip(RoundedCornerShape(16.dp))
             .background(accent.copy(alpha = 0.12f))
+            .border(1.dp, accent.copy(alpha = 0.25f), RoundedCornerShape(16.dp))
             .padding(14.dp)
     ) {
         Text(title, style = MaterialTheme.typography.titleSmall, color = accent)
         Spacer(Modifier.height(4.dp))
-        Text(body, style = MaterialTheme.typography.bodySmall, color = Paper.copy(alpha = 0.85f))
+        Text(body, style = MaterialTheme.typography.bodySmall,
+            color = MaterialTheme.colorScheme.onSurface.copy(alpha = 0.88f))
     }
 }
+
+/** A dot that pulses while something is working, next to a line of text. */
+@Composable
+fun LiveDot(active: Boolean, color: Color = Mint) {
+    val alpha by animateFloatAsState(if (active) 1f else 0.25f, tween(500), label = "dot")
+    val c by animateColorAsState(if (active) color else color.copy(alpha = 0.3f), tween(500), label = "dotc")
+    Box(
+        Modifier
+            .size(9.dp)
+            .clip(RoundedCornerShape(50))
+            .background(c.copy(alpha = alpha))
+    )
+}
+
+// ---------------------------------------------------------------------------
+// Figures. Every screen printed raw counts, so 41,407,238 operations and
+// 1,392,741 looked alike at a glance. These keep the exact number available in
+// the row beside them and make the magnitude readable.
+// ---------------------------------------------------------------------------
+
+/** 1234567 -> "1.23 M", 4.1e9 -> "4.14 G", 2e40 -> "2.0e40". */
+fun humanCount(x: Double): String {
+    if (x.isNaN() || x <= 0) return "0"
+    if (x < 1000) return x.roundToLongSafe().toString()
+    val units = listOf("k", "M", "G", "T", "P", "E")
+    var v = x
+    var i = -1
+    while (v >= 1000 && i < units.lastIndex) { v /= 1000.0; i++ }
+    if (v >= 1000) {
+        val e = floor(log10(x)).toInt()
+        return String.format("%.1fe%d", x / 10.0.pow(e.toDouble()), e)
+    }
+    return String.format(if (v < 10) "%.2f %s" else "%.0f %s", v, units[i])
+}
+
+fun humanBytes(bytes: Long): String = when {
+    bytes <= 0 -> "0"
+    bytes < 1024 -> "$bytes B"
+    bytes < 1024 * 1024 -> String.format("%.0f KB", bytes / 1024.0)
+    bytes < 1024L * 1024 * 1024 -> String.format("%.1f MB", bytes / 1048576.0)
+    else -> String.format("%.1f GB", bytes / 1073741824.0)
+}
+
+/** Seconds as something a person reads: "0.4 s", "7 min", "2.3 h", "1.1e6 y". */
+fun humanSeconds(s: Double): String {
+    if (s.isNaN() || s < 0) return "—"
+    return when {
+        s < 1 -> String.format("%.0f ms", s * 1000)
+        s < 90 -> String.format("%.1f s", s)
+        s < 5400 -> String.format("%.0f min", s / 60)
+        s < 172800 -> String.format("%.1f h", s / 3600)
+        s < 3.15e9 -> String.format("%.1f d", s / 86400)
+        else -> {
+            val years = s / 3.1557e7
+            if (years < 1e4) String.format("%.0f y", years)
+            else {
+                val e = floor(log10(years)).toInt()
+                String.format("%.1fe%d y", years / 10.0.pow(e.toDouble()), e)
+            }
+        }
+    }
+}
+
+private fun Double.roundToLongSafe(): Long =
+    if (abs(this) >= Long.MAX_VALUE.toDouble()) Long.MAX_VALUE else Math.round(this)

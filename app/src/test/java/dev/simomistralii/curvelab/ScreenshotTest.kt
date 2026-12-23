@@ -35,7 +35,11 @@ class ScreenshotTest {
     @get:Rule
     val compose = createAndroidComposeRule<ComponentActivity>()
 
-    private val outDir = File("/workspace/curvelab/screenshots").apply { mkdirs() }
+    // Relative to the module directory, which is where Gradle runs a unit test.
+    // It used to be an absolute path from the machine the screenshots were first
+    // made on, so the test failed anywhere else -- which is why CI never ran it.
+    private val outDir = File(System.getProperty("curvelab.screenshots") ?: "../screenshots")
+        .apply { mkdirs() }
 
     // ---- toy curve helpers so the visualiser has real points to draw ----
     private val p = 97L
@@ -46,7 +50,7 @@ class ScreenshotTest {
         if (a == null) return b; if (b == null) return a
         val lam = if (a.first == b.first) {
             if (((a.second + b.second) % p) == 0L) return null
-            ((3 * a.first * a.first + 2) * inv(2 * a.second)) % p
+            ((3 * a.first * a.first) * inv(2 * a.second)) % p
         } else ((b.second - a.second) * inv(b.first - a.first)) % p
         val x = ((lam * lam - a.first - b.first) % p + p) % p
         val y = ((lam * (a.first - x) - a.second) % p + p) % p
@@ -59,10 +63,11 @@ class ScreenshotTest {
     }
 
     private fun cannedCore() {
-        val g = Pair(3L, 6L)
+        // y^2 = x^3 + 7 mod 97: 79 points, prime order, so G generates them all.
+        val g = Pair(1L, 28L)
         val points = JSONArray()
         for (x in 0 until 97) for (y in 0 until 97) {
-            if ((y * y) % p == ((x * x * x + 2 * x + 3) % p)) points.put(JSONArray().put(x).put(y))
+            if ((y * y) % p == ((x * x * x + 7) % p)) points.put(JSONArray().put(x).put(y))
         }
         val steps = JSONArray()
         fun pt(a: Pair<Long, Long>?): Any =
@@ -101,8 +106,12 @@ class ScreenshotTest {
             when (op) {
                 0 -> inspect.toString()
                 1 -> selftest.toString()
-                2 -> JSONObject().put("ok", true).put("points", points).toString()
+                2 -> JSONObject().put("ok", true).put("points", points)
+                    .put("p", 97).put("a", 0).put("b", 7).put("order", 79)
+                    .put("gx", 1).put("gy", 28).put("equation", "y^2 = x^3 + 7 mod 97").toString()
                 3 -> JSONObject().put("ok", true).put("k", k).put("steps", steps).toString()
+                4 -> """{"ok":true,"job":1,"order":16777259,"bits":24,"k":4242,"target":[11,42],"kind":"bsgs","min_bits":8,"max_bits":63,"expected_ops":6144,"worst_ops":8192,"table_entries":4097,"table_bytes":163880,"p":16777259,"equation":"y^2 = x^3 + 7 mod 16777259"}"""
+                5 -> """{"ok":true,"done":true,"ops":4479,"table":4097,"giants":382,"m":4097,"found":4242,"giant_total":4097,"table_bytes":163880,"pts":[]}"""
                 8 -> """{"ok":true,"engine":"secp256k1-rust"}"""
                 9 -> """{"ok":true,"network":"mainnet","depth":2,"child":2147483648,"fingerprint":"3442193e","chain":"873dff81c02f525623fd1fe5167eac3a55a049de3d314bb42ee227ffed37d508","pubkey":"03a34b99f22c790c4e36b2b3c2c35a36db06226e41c692fc82b8b56ac1c540c5bd","p2wpkh":"bc1qrp33g0q5c5txsp9arysrx4k6zdkfs4nce4xj0gdcccefvpysxf3qccfmv3","p2pkh":"1JQheacLPdM5ySCkrZkV66G2ApAXe1mqLj","p2tr":"bc1p0xlxvlhemja6c4dqv22uapctqupfhlxm9h8z3k2e72q4k9hcz7vqzk5jj0"}"""
                 10 -> """{"ok":true,"path":"0","xpub":"xpub6ASuArnXKPbfEwhqN6e3mwBcDTgzisQN1wXN9BJcM47sSikHjJf3UFHKkNAWbWMiGj7Wf5uMash7SyYq527Hqck2AxYysAA7xmALppuCkwQ","depth":3,"pubkey":"02f8b6c1d1f4e2a4f0b0c1d2e3f4a5b6c7d8e9f0a1b2c3d4e5f60718293a4b5c","p2wpkh":"bc1qar0srrr7xfkvy5l643lydnw9re59gtzzwf5mdq","p2pkh":"1BvBMSEYstWetqTFn5Au4m4GFg7xJaNVN2","p2tr":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr","children":[{"index":0,"pubkey":"02aa","p2wpkh":"bc1qchild0aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa"},{"index":1,"pubkey":"02bb","p2wpkh":"bc1qchild1bbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbbb"},{"index":2,"pubkey":"02cc","p2wpkh":"bc1qchild2cccccccccccccccccccccccccccccccccc"}]}"""

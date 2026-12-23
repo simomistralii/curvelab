@@ -35,12 +35,20 @@ class AppModel(context: Context) {
         private set
     var esploraServer by mutableStateOf(store.esploraServer)
         private set
+    var allowCleartext by mutableStateOf(store.allowCleartext)
+        private set
     var lastResult by mutableStateOf<AddressInfo?>(null)
+
+    /** The last group-operation rate a finished run measured, for the estimates. */
+    var measuredOpsPerSecond by mutableStateOf(0.0)
+        private set
 
     init {
         watchlist.addAll(store.load())
         runs.addAll(history.load())
         measurementList.addAll(measurementStore.load())
+        measuredOpsPerSecond = runs.firstOrNull { it.elapsedMs > 0 && it.ops > 0 }
+            ?.let { it.ops * 1000.0 / it.elapsedMs } ?: 0.0
     }
 
     fun toggleTheme() { darkTheme = !darkTheme; store.darkTheme = darkTheme }
@@ -50,6 +58,7 @@ class AppModel(context: Context) {
     fun chooseEffort(e: Effort) { effort = e; store.effort = e }
     fun toggleEsplora(on: Boolean) { esploraEnabled = on; store.esploraEnabled = on }
     fun chooseServer(s: String) { esploraServer = s; store.esploraServer = s }
+    fun toggleCleartext(on: Boolean) { allowCleartext = on; store.allowCleartext = on }
 
     fun inspect(address: String): AddressInfo {
         val json = runCatching { Core.call(Native.OP_INSPECT, address.trim()) }
@@ -84,6 +93,9 @@ class AppModel(context: Context) {
         )
         runs.add(0, r)
         history.save(runs)
+        // Estimates elsewhere are in seconds, which needs a rate measured on this
+        // phone rather than a number written into the app on another machine.
+        if (ms > 0 && ops > 0) measuredOpsPerSecond = ops * 1000.0 / ms
     }
 
     val measurements: List<Measurement> get() = measurementList

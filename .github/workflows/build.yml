@@ -34,15 +34,25 @@ jobs:
             "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - name: Build the native core
         run: ./build-native.sh
+      # The unit tests render every screen off-device into screenshots/. They
+      # were never run here because the output path was absolute, from the
+      # machine the first screenshots were taken on.
+      - name: Unit tests, which render every screen
+        run: ./gradlew :app:testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
       - name: Assemble
         run: ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
       - uses: actions/upload-artifact@v4
         with:
           name: curvelab-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: curvelab-screens
+          path: screenshots/*.png
 
   release:
     runs-on: ubuntu-latest
@@ -65,7 +75,7 @@ jobs:
             "platforms;android-34" "build-tools;34.0.0" "ndk;27.0.12077973"
       - uses: dtolnay/rust-toolchain@stable
         with:
-          targets: aarch64-linux-android
+          targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - name: Build the native core
         run: ./build-native.sh
       # The secrets context is not available in a step-level if, so the

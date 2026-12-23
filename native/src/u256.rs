@@ -12,6 +12,24 @@ impl U256 {
     pub fn is_zero(&self) -> bool { self.0.iter().all(|&l| l == 0) }
     pub fn is_odd(&self) -> bool { self.0[0] & 1 == 1 }
 
+    /// Pick `b` when `mask` is all ones and `a` when it is zero, with no branch
+    /// on the mask. Used where the selector comes from a secret scalar.
+    pub fn select(mask: u64, a: &U256, b: &U256) -> U256 {
+        let mut r = [0u64; 4];
+        for i in 0..4 { r[i] = (a.0[i] & !mask) | (b.0[i] & mask); }
+        U256(r)
+    }
+
+    /// All ones when the two values are equal, zero otherwise, without
+    /// short-circuiting on the first differing limb.
+    pub fn ct_eq_mask(&self, o: &U256) -> u64 {
+        let mut diff = 0u64;
+        for i in 0..4 { diff |= self.0[i] ^ o.0[i]; }
+        // diff == 0  =>  0u64.wrapping_sub(1) is skipped; build the mask instead
+        let nz = (diff | diff.wrapping_neg()) >> 63; // 1 when diff != 0
+        nz.wrapping_sub(1)
+    }
+
     pub fn cmp_u(&self, o: &U256) -> core::cmp::Ordering {
         for i in (0..4).rev() {
             if self.0[i] != o.0[i] { return self.0[i].cmp(&o.0[i]); }
@@ -238,9 +256,60 @@ pub fn fpow(a: &U256, e: &U256) -> U256 {
 }
 
 /// Inverse modulo p, by Fermat's little theorem.
+///
+/// The exponent p-2 is public, so the shape of the chain leaks nothing. Using
+/// the addition chain libsecp256k1 uses (the blocks of set bits in p-2 have
+/// lengths 1, 2, 22 and 223) costs 255 squarings and 15 multiplications, where
+/// plain square-and-multiply over p-2 costs 255 squarings and 253
+/// multiplications. `finv(0)` returns 0; zero has no inverse and callers must
+/// not ask for one.
 pub fn finv(a: &U256) -> U256 {
-    let (e, _) = p().sub(&U256::from_u64(2));
-    fpow(a, &e)
+    let x1 = *a;
+    let x2 = fmul(&fsqn(&x1, 1), &x1);
+    let x3 = fmul(&fsqn(&x2, 1), &x1);
+    let x6 = fmul(&fsqn(&x3, 3), &x3);
+    let x9 = fmul(&fsqn(&x6, 3), &x3);
+    let x11 = fmul(&fsqn(&x9, 2), &x2);
+    let x22 = fmul(&fsqn(&x11, 11), &x11);
+    let x44 = fmul(&fsqn(&x22, 22), &x22);
+    let x88 = fmul(&fsqn(&x44, 44), &x44);
+    let x176 = fmul(&fsqn(&x88, 88), &x88);
+    let x220 = fmul(&fsqn(&x176, 44), &x44);
+    let x223 = fmul(&fsqn(&x220, 3), &x3);
+    let t = fmul(&fsqn(&x223, 23), &x22);
+    let t = fmul(&fsqn(&t, 5), &x1);
+    let t = fmul(&fsqn(&t, 3), &x2);
+    fmul(&fsqn(&t, 2), &x1)
+}
+
+/// `a` squared `k` times.
+pub fn fsqn(a: &U256, k: u32) -> U256 {
+    let mut r = *a;
+    for _ in 0..k { r = fmul(&r, &r); }
+    r
+}
+
+/// Square root modulo p, or None when the input is not a quadratic residue.
+/// p = 3 (mod 4), so the candidate root is a^((p+1)/4) and one squaring says
+/// whether it really is one.
+pub fn fsqrt(a: &U256) -> Option<U256> {
+    // (p+1)/4 = 2^254 - 2^30 - 244, with blocks of ones of length 1, 22 and 223.
+    let x1 = *a;
+    let x2 = fmul(&fsqn(&x1, 1), &x1);
+    let x3 = fmul(&fsqn(&x2, 1), &x1);
+    let x6 = fmul(&fsqn(&x3, 3), &x3);
+    let x9 = fmul(&fsqn(&x6, 3), &x3);
+    let x11 = fmul(&fsqn(&x9, 2), &x2);
+    let x22 = fmul(&fsqn(&x11, 11), &x11);
+    let x44 = fmul(&fsqn(&x22, 22), &x22);
+    let x88 = fmul(&fsqn(&x44, 44), &x44);
+    let x176 = fmul(&fsqn(&x88, 88), &x88);
+    let x220 = fmul(&fsqn(&x176, 44), &x44);
+    let x223 = fmul(&fsqn(&x220, 3), &x3);
+    let t = fmul(&fsqn(&x223, 23), &x22);
+    let t = fmul(&fsqn(&t, 6), &x2);
+    let r = fsqn(&t, 2);
+    if fmul(&r, &r) == *a { Some(r) } else { None }
 }
 
 // ---------------------------------------------------------------------------
@@ -273,7 +342,66 @@ pub fn reduce_generic(w: &[u64; 8], m: &U256) -> U256 {
     U256([rem[0], rem[1], rem[2], rem[3]])
 }
 
-pub fn nmul(a: &U256, b: &U256) -> U256 { reduce_generic(&a.mul_wide(b), &n()) }
+/// 2^256 - n, the amount by which 2^256 overshoots the group order. Three
+/// limbs: 129 bits, so folding the high half of a product down is cheap.
+const N_DELTA: [u64; 3] = [0x402DA1732FC9BEBF, 0x4551231950B75FC4, 0x0000000000000001];
+
+/// Reduce a 512-bit value modulo n by folding on 2^256 = N_DELTA (mod n),
+/// instead of the 512-step long division `reduce_generic` performs.
+///
+/// Each pass replaces the limbs above 2^256 by their product with the 3-limb
+/// N_DELTA, so a high part of h limbs becomes one of at most h/2 + 1 limbs:
+/// 4 -> 3 -> 2 -> 1 -> 1, and once the high part is a single limb the next
+/// pass leaves the value below 2^193 + 2^129, which has none. Five passes
+/// therefore always suffice; the loop still checks rather than trusting it.
+pub fn reduce_n(w: &[u64; 8]) -> U256 {
+    let mut acc = *w;
+    for _ in 0..8 {
+        let mut top = 8;
+        while top > 4 && acc[top - 1] == 0 { top -= 1; }
+        if top <= 4 { break; }
+        let hi_len = top - 4;
+        let mut hi = [0u64; 4];
+        hi[..hi_len].copy_from_slice(&acc[4..top]);
+        for limb in acc[4..].iter_mut() { *limb = 0; }
+        // acc += hi * N_DELTA. hi is at most 4 limbs and N_DELTA is 3, so the
+        // product is at most 7 limbs and cannot run off the end of acc.
+        for i in 0..hi_len {
+            let mut carry: u128 = 0;
+            for j in 0..3 {
+                let cur = acc[i + j] as u128 + (hi[i] as u128) * (N_DELTA[j] as u128) + carry;
+                acc[i + j] = cur as u64;
+                carry = cur >> 64;
+            }
+            let mut k = i + 3;
+            while carry != 0 && k < 8 {
+                let cur = acc[k] as u128 + carry;
+                acc[k] = cur as u64;
+                carry = cur >> 64;
+                k += 1;
+            }
+        }
+    }
+    debug_assert!(acc[4] == 0 && acc[5] == 0 && acc[6] == 0 && acc[7] == 0);
+    let mut r = U256([acc[0], acc[1], acc[2], acc[3]]);
+    // At most two subtractions are needed; do both unconditionally and keep the
+    // right one, so the number of iterations does not depend on the value.
+    for _ in 0..2 {
+        let (d, borrow) = r.sub(&n());
+        let mask = (borrow as u64).wrapping_sub(1); // all ones when no borrow
+        r = U256::select(mask, &r, &d);
+    }
+    r
+}
+
+/// A 256-bit value modulo n. Since 2^256 < 2n, one subtraction is enough.
+pub fn mod_n(x: &U256) -> U256 {
+    let (d, borrow) = x.sub(&n());
+    let mask = (borrow as u64).wrapping_sub(1);
+    U256::select(mask, x, &d)
+}
+
+pub fn nmul(a: &U256, b: &U256) -> U256 { reduce_n(&a.mul_wide(b)) }
 
 pub fn nadd(a: &U256, b: &U256) -> U256 {
     let (s, of) = a.add(b);
@@ -333,5 +461,160 @@ mod tests {
         let a = U256::from_hex("c6047f9441ed7d6d3045406e95c07cd85c778e4b8cef3ca7abac09b95c709ee5").unwrap();
         assert_eq!(nmul(&a, &ninv(&a).unwrap()), ONE);
         assert_eq!(nsub(&nadd(&a, &a), &a), a);
+    }
+
+    /// A deterministic 256-bit stream, so the edge-case sweeps below are the
+    /// same on every run.
+    fn stream(seed: u64) -> impl FnMut() -> U256 {
+        let mut x = seed | 1;
+        move || {
+            let mut l = [0u64; 4];
+            for limb in l.iter_mut() {
+                x ^= x << 13; x ^= x >> 7; x ^= x << 17;
+                *limb = x.wrapping_mul(0x2545F4914F6CDD1D);
+            }
+            U256(l)
+        }
+    }
+
+    /// Self-consistency: the fast inversion chain must agree with plain
+    /// square-and-multiply over p-2, which is the definition.
+    #[test]
+    fn finv_chain_matches_fermat_selfconsistency() {
+        let (e, _) = p().sub(&U256::from_u64(2));
+        let mut next = stream(7);
+        for _ in 0..24 {
+            let a = reduce_p(&next().mul_wide(&ONE));
+            if a.is_zero() { continue; }
+            assert_eq!(finv(&a), fpow(&a, &e), "a = {}", a.to_hex());
+            assert_eq!(fmul(&a, &finv(&a)), ONE);
+        }
+        // Edge values.
+        assert_eq!(fmul(&ONE, &finv(&ONE)), ONE);
+        let (pm1, _) = p().sub(&ONE);
+        assert_eq!(fmul(&pm1, &finv(&pm1)), ONE);
+        // There is no inverse of zero; the documented answer is zero.
+        assert!(finv(&ZERO).is_zero());
+    }
+
+    #[test]
+    fn fsqrt_round_trip_and_non_residues() {
+        let mut next = stream(11);
+        let mut residues = 0;
+        let mut non = 0;
+        for _ in 0..40 {
+            let a = reduce_p(&next().mul_wide(&ONE));
+            match fsqrt(&a) {
+                Some(r) => { assert_eq!(fmul(&r, &r), a); residues += 1; }
+                None => non += 1,
+            }
+        }
+        // About half of all field elements are squares, so both arms must run.
+        assert!(residues > 5 && non > 5, "residues {} non {}", residues, non);
+        assert_eq!(fsqrt(&ZERO), Some(ZERO));
+        assert_eq!(fsqrt(&ONE), Some(ONE));
+    }
+
+    /// Self-consistency: the folding reduction must agree with the long-division
+    /// reduction it replaces, on random and on extreme inputs.
+    #[test]
+    fn reduce_n_matches_long_division_selfconsistency() {
+        let mut next = stream(13);
+        for _ in 0..32 {
+            let a = next();
+            let b = next();
+            let w = a.mul_wide(&b);
+            assert_eq!(reduce_n(&w), reduce_generic(&w, &n()));
+        }
+        let extremes = [
+            [0u64; 8],
+            [u64::MAX; 8],
+            [0, 0, 0, 0, u64::MAX, u64::MAX, u64::MAX, u64::MAX],
+            [u64::MAX, u64::MAX, u64::MAX, u64::MAX, 0, 0, 0, 0],
+            [0, 0, 0, 0, 1, 0, 0, 0],
+        ];
+        for w in extremes.iter() {
+            assert_eq!(reduce_n(w), reduce_generic(w, &n()), "w = {:?}", w);
+        }
+        // n*n reduces to zero, and (n-1)^2 to 1.
+        let nn = n().mul_wide(&n());
+        assert!(reduce_n(&nn).is_zero());
+        let (nm1, _) = n().sub(&ONE);
+        assert_eq!(reduce_n(&nm1.mul_wide(&nm1)), ONE);
+    }
+
+    #[test]
+    fn mod_n_edges() {
+        assert!(mod_n(&n()).is_zero());
+        let (nm1, _) = n().sub(&ONE);
+        assert_eq!(mod_n(&nm1), nm1);
+        let (np1, _) = n().add(&ONE);
+        assert_eq!(mod_n(&np1), ONE);
+        let all_ones = U256([u64::MAX; 4]);
+        assert_eq!(mod_n(&all_ones), reduce_generic(&all_ones.mul_wide(&ONE), &n()));
+        assert_eq!(mod_n(&ZERO), ZERO);
+    }
+
+    /// p-1 + 1 must be 0, and 0 - 1 must be p-1: the two ends of the field.
+    #[test]
+    fn field_edges_wrap() {
+        let (pm1, _) = p().sub(&ONE);
+        assert!(fadd(&pm1, &ONE).is_zero());
+        assert_eq!(fsub(&ZERO, &ONE), pm1);
+        assert_eq!(fadd(&pm1, &pm1), fsub(&p(), &U256::from_u64(2)));
+        assert_eq!(fmul(&pm1, &pm1), ONE);
+        assert!(fmul(&p(), &p()).is_zero());
+        assert_eq!(fsub(&p(), &p()), ZERO);
+    }
+
+    #[test]
+    fn order_edges() {
+        assert!(nadd(&n(), &ZERO).is_zero() || nadd(&n(), &ZERO) == ZERO);
+        let (nm1, _) = n().sub(&ONE);
+        assert!(nadd(&nm1, &ONE).is_zero());
+        assert_eq!(nsub(&ZERO, &ONE), nm1);
+        assert_eq!(ninv(&ZERO), None);
+        assert_eq!(ninv(&n()), None);
+        assert_eq!(ninv(&ONE), Some(ONE));
+        assert_eq!(nmul(&nm1, &nm1), ONE);
+    }
+
+    #[test]
+    fn hex_rejects_junk() {
+        assert_eq!(U256::from_hex(""), None);
+        assert_eq!(U256::from_hex("0x"), None);
+        assert_eq!(U256::from_hex(&"f".repeat(65)), None);
+        assert_eq!(U256::from_hex("12g4"), None);
+        assert_eq!(U256::from_hex("  0x0A  "), Some(U256::from_u64(10)));
+        assert_eq!(U256::from_be_slice(&[0u8; 33]), None);
+        assert_eq!(U256::from_be_slice(&[]), Some(ZERO));
+        assert_eq!(U256::from_u64(0).to_hex_short(), "0");
+    }
+
+    #[test]
+    fn shifts_and_bits() {
+        let top = U256([0, 0, 0, 1 << 63]);
+        let (s, of) = top.shl1();
+        assert!(of && s.is_zero());
+        assert_eq!(top.shr1(), U256([0, 0, 0, 1 << 62]));
+        assert_eq!(top.bits(), 256);
+        assert!(top.bit(255));
+        assert!(!top.bit(256));
+        assert_eq!(ZERO.bits(), 0);
+        assert_eq!(ONE.bits(), 1);
+        // n is odd, so n >> 1 is (n-1)/2, the low-S boundary.
+        let half = n().shr1();
+        assert_eq!(nadd(&half, &half), nsub(&n(), &ONE));
+    }
+
+    #[test]
+    fn select_is_a_select() {
+        let a = U256::from_u64(5);
+        let b = U256::from_u64(9);
+        assert_eq!(U256::select(0, &a, &b), a);
+        assert_eq!(U256::select(u64::MAX, &a, &b), b);
+        assert_eq!(a.ct_eq_mask(&a), u64::MAX);
+        assert_eq!(a.ct_eq_mask(&b), 0);
+        assert_eq!(ZERO.ct_eq_mask(&ZERO), u64::MAX);
     }
 }
