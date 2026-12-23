@@ -54,20 +54,31 @@ jobs:
           targets: aarch64-linux-android
       - name: Build the native core
         run: ./build-native.sh
+      # The secrets context is not available in a step-level if, so the
+      # condition lives in the shell where it is allowed and visible in the log.
       - name: Materialise the signing key from secrets
-        if: ${{ secrets.KEYSTORE_B64 != '' }}
         env:
           KEYSTORE_B64: ${{ secrets.KEYSTORE_B64 }}
         run: |
+          if [ -z "${KEYSTORE_B64:-}" ]; then
+            echo "No KEYSTORE_B64 secret: this run will build unsigned only."
+            exit 0
+          fi
           mkdir -p .signing
           printf '%s' "$KEYSTORE_B64" | base64 -d > .signing/curvelab-release.jks
+          test -s .signing/curvelab-release.jks && echo "signing key materialised"
       - name: Assemble release
-        if: ${{ secrets.KEYSTORE_B64 != '' }}
         env:
           KEYSTORE_PASSWORD: ${{ secrets.KEYSTORE_PASSWORD }}
         run: gradle assembleRelease --no-daemon
+      - name: Report signing state
+        run: |
+          if [ -f .signing/curvelab-release.jks ]; then
+            echo "signed release built"
+          else
+            echo "unsigned release built (no signing secret present)"
+          fi
       - uses: actions/upload-artifact@v4
-        if: ${{ secrets.KEYSTORE_B64 != '' }}
         with:
           name: curvelab-release-apk
           path: app/build/outputs/apk/release/*.apk

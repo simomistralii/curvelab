@@ -24,6 +24,8 @@ else
 fi
 
 echo "== pushing =="
+# let gh supply the credential so no token is ever written into a remote URL
+gh auth setup-git
 git remote get-url origin >/dev/null 2>&1 || git remote add origin "https://github.com/$OWNER/$REPO.git"
 git branch -M main
 git push -u origin main
