@@ -37,12 +37,33 @@ jobs:
           targets: aarch64-linux-android, armv7-linux-androideabi, x86_64-linux-android
       - name: Build the native core
         run: ./build-native.sh
+      # The unit tests render every screen off-device into screenshots/. They
+      # were never run here because the output path was absolute, from the
+      # machine the first screenshots were taken on.
+      - name: Unit tests, which render every screen
+        run: ./gradlew :app:testDebugUnitTest --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
       - name: Assemble
         run: ./gradlew assembleDebug --no-daemon -Dorg.gradle.jvmargs="-Xmx3g -XX:MaxMetaspaceSize=768m"
       - uses: actions/upload-artifact@v4
         with:
           name: curvelab-debug-apk
           path: app/build/outputs/apk/debug/*.apk
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: curvelab-screens
+          path: screenshots/*.png
+      # TEMPORARY: prints three rendered screens into the log so they can be
+      # read without downloading the artifact. Removed in the next commit.
+      - name: Screens into the log
+        if: always()
+        run: |
+          for f in 03-attacks 02-visualiser 04-watchlist; do
+            echo "BEGIN_PNG_$f"
+            base64 -w0 "screenshots/$f.png" || true
+            echo ""
+            echo "END_PNG_$f"
+          done
 
   release:
     runs-on: ubuntu-latest
