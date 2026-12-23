@@ -99,39 +99,61 @@ internal key used directly as the witness program. BIP-86 requires
 app showed was therefore an address no wallet derives from that key and that
 nothing can spend by the key path. A saved history from 0.2.0 will not match.
 
-## 5. The timing screen reports a detection limit, not a verdict
+## 5. The timing screen reports a detection limit, not a verdict, and now carries its own controls
 
-**Claim.** The measured Welch t and the detection limit describe what this run
-could have seen.
+**Claim.** A timing run says how large a difference it could have seen, how many
+of its repetitions saw one, and whether the measurement itself was working while
+it did.
 
-**Assumes.** Two classes of the same operation differ only in the scalar; the
-noise is roughly stationary over the run.
+**Assumes.** Classes A and B of the same operation differ only in the scalar;
+the device's noise is shared by all four classes because their samples are
+interleaved.
 
-**Trusted base.** A two-class Welch t test with per-class statistics
-accumulated by Welford, `|t| > 4.5` as the usual threshold, and the limit
-computed as `4.5 · sqrt(var_a/n_a + var_b/n_b)`, which is `4.5 · σ · sqrt(2/n)`
-for equal counts.
+**Trusted base.** Welch's t over two classes, with means and sample variances by
+Welford, `|t| >= 4.5` as the threshold, and the detection limit as
+`4.5 * sqrt(var_a/n_a + var_b/n_b)`, which is `4.5 * sigma * sqrt(2/n)` for equal
+counts. Four classes are measured, one sample of each per step:
 
-**Two corrections.** The limit was `4.5 · σ / sqrt(n)`, a factor of `sqrt(2)`
-too small, so the screen claimed it could see differences about 41% finer than
-it could. And the variance was the population form, computed as
-`E[x²] - E[x]²`, which both understates the spread and loses most of it to
-float cancellation at nanosecond magnitudes; it is now the sample variance by
-Welford, with a test that shows the old form failing on such data.
+| Class | Work | What it is for |
+| --- | --- | --- |
+| A | `scalar_mul` of a fixed scalar | the baseline |
+| B | `scalar_mul` of a varying scalar | A against B is the question |
+| C | `scalar_mul` of the same fixed scalar as A | negative control: A against C must show nothing |
+| D | A's work plus a measured number of field multiplications | positive control: A against D must show something |
 
-**Not covered, and this is the important part.** This is a two-class Welch t
-test in the spirit of dudect; it is not the protocol Anthropic's crypto-notes
-describe, which departs from dudect "in taking its errors from the data, in
-measuring what it can detect, and in replicating its findings". This screen does
-none of those three: the standard error comes from the classes' own variance, the
-detection limit is computed rather than measured by inserting known delays, and a
-finding is not replicated in fresh runs. It also times no control operations, so
-a null result cannot be told apart from a broken measurement, and it subtracts no
-local median, so drift stays in the samples. There is no CPU pinning and no
-control of frequency scaling on a phone. A large detection limit means the run
-proved nothing; a small one with a large `|t|` means a difference was measured,
-not that the code is unsafe in general. The implementation under test branches
-on the scalar, so a difference is expected.
+Each pair is cropped at a percentile of its own pooled samples, the same
+threshold applied to both sides, so a scheduler stall that lands in one class
+cannot pass for a difference between them. Cropping each class at its own
+percentile would move the two cuts apart exactly when the classes differ, which
+is the case the test exists for. The whole run is repeated, and a finding is
+`crossed` out of `reps`.
+
+**Three corrections, and a protocol that now has controls.** The limit was
+`4.5 * sigma / sqrt(n)`, a factor of `sqrt(2)` too small, so the screen claimed
+it could see differences about 41% finer than it could. The variance was the
+population form, computed as `E[x^2] - E[x]^2`, which both understates the spread
+and loses most of it to float cancellation at nanosecond magnitudes; it is now
+the sample variance by Welford, with a test that shows the old form failing on
+such data. And the run reported one number from one measurement with no control
+of any kind: of the four departures from the dudect protocol this file used to
+list, three are closed. A finding is replicated across repetitions. Two control
+comparisons run beside the question, so a null result can be told apart from a
+measurement that was not working. The detectable effect is no longer only
+computed: a difference of known size, measured on this device before the run
+starts, is inserted into class D, and the run reports whether it found it.
+`trustworthy` is true only when the negative control never crossed and the
+positive control was found in more than half the repetitions.
+
+**Not covered.** The standard error is still taken from the classes' own
+variance rather than from a bootstrap of the samples, so it is parametric where
+crypto-notes' tool takes its errors from the data. No local median is subtracted;
+slow drift is handled by interleaving the four classes instead, so drift moves
+them together, and the negative control is what would show it if that failed.
+There is no CPU pinning and no control of frequency scaling, neither of which an
+ordinary Android app can ask for. Crossing the threshold means a difference was
+measured, not that the code is unsafe; staying below it means the run could not
+see a difference that large, not that there is none. The implementation under
+test branches on the scalar, so a difference is expected.
 
 **What the test could not have seen anyway.** `scalar_mul_ct` scans all sixteen
 table entries with a masked select to avoid a secret-indexed memory access. A

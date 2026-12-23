@@ -21,9 +21,9 @@ key is never removed; new keys may be added.
 | 2 | points | — | `points[]`, `p`, `a`, `b`, `order`, `gx`, `gy`, `equation` |
 | 3 | trace | `k=` | `k`, `steps[]` |
 | 4 | job_new | `kind=`, `bits=`, `k=` | `job`, `order`, `bits`, `expected_ops`, `worst_ops`, `table_entries`, `table_bytes`, `min_bits`, `max_bits`, `equation` |
-| 5 | job_step | `job=`, `budget=`, `ms=` | `done`, `ops`, `table`, `found`, `table_bytes`, `pts[]` |
+| 5 | job_step | `job=`, `budget=`, `ms=` | an attack job: `done`, `ops`, `table`, `found`, `table_bytes`, `pts[]`. A timing job: `reps_done`, `median_t`, `crossed`, `negative_crossed`, `positive_detected`, `limitNs`, `limitFrac`, `meanNs`, `positive_effect_ns`, `dropped`, `trustworthy`, `last{}`, and on the last step `rows[]` and `csv` |
 | 6 | job_cancel | `job=` | `ok` |
-| 7 | timing_new | `samples=` | `job` |
+| 7 | timing_new | `samples=` per class per repetition, `reps=`, `crop=` | `job`, `samples`, `reps`, `crop`, `threshold`, `extra_fmuls`, `fmul_ns`, `expected_effect_ns` |
 | 8 | engine | — | `engine` |
 | 9 | xpub_parse | an xpub | `network`, `depth`, `child`, `fingerprint`, `chain`, `pubkey`, `p2pkh`, `p2wpkh`, `p2tr` |
 | 10 | xpub_derive | `xpub=`, `path=`, `count=` | `path`, `xpub`, `children[]` |
@@ -34,6 +34,23 @@ key is never removed; new keys may be added.
 | 15 | taproot | `key=` internal key, `merkle=` optional | `internal`, `tweak`, `output`, `parity`, `address`, `script` |
 | 16 | script | `script=` scriptPubKey hex | `asm`, `type`, `pushes[]`, `address` when one is implied |
 | 17 | xpub_scan | `xpub=`, `change=`, `from=`, `count=` | `rows[]` of `index`, `path`, `pubkey`, `p2pkh`, `p2wpkh`, `p2tr`, plus `csv` |
+
+## The timing job, in words
+
+A timing job measures four classes at once, one sample of each per step, so
+frequency scaling and scheduler noise land on all four alike. A is one fixed
+scalar through `k1::scalar_mul`; B is a varying scalar, and A against B is the
+question. C repeats A's work exactly, so A against C is a negative control: a
+`|t|` above the threshold there means the measurement is not to be trusted.
+D is A's work plus a known number of field multiplications whose cost was
+measured first, so A against D is a positive control: a difference that is
+really there, of a size known in advance.
+
+Each pair is cropped at a percentile of its own pooled samples, the same
+threshold on both sides, before the Welch t is taken. The whole thing is
+repeated, and a finding is `crossed` out of `reps` rather than one number.
+`trustworthy` is true only when the negative control never crossed and the
+positive control was found in more than half the repetitions.
 
 ## Rules every op keeps
 

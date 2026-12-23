@@ -37,9 +37,16 @@ on, and it names the server it would use.
 | Watchlist | A local list of addresses: add, rename, delete, inspect as a set, export and import. An optional balance lookup, off by default, through an Esplora server you choose. |
 | BIP-32 | Parses an xpub and derives children, with the P2PKH, P2WPKH and BIP-86 taproot address of each. |
 | Selftest | The published vectors the implementation is judged by, each with expected, actual and source, and the gaps named as gaps. |
-| Timing | Fixed versus varying scalar on secp256k1, Welch t, and a detection limit rather than a pass mark. |
+| Timing | Fixed versus varying scalar on secp256k1, with a negative control that must show nothing and a positive control of known size that must show something, cropped at a percentile and repeated. A detection limit rather than a pass mark, and a run that says when it is not worth reading. |
 | Measurements | What this phone actually did: operation rates per effort level, kept and exportable. |
-| History | Every run, with a shareable proof card that carries its own caveat. |
+| History | Every run, with a shareable proof card that carries its own caveat, exported as JSON or as CSV. |
+| Hashes | SHA-256, SHA-256d, SHA-512, RIPEMD-160 and HASH160 over text or hex, with HMAC-SHA256 and HMAC-SHA512 when you give a key. |
+| Codecs | Base58, Base58Check, Bech32 and Bech32m in both directions, with the checksum shown and a refusal in the words BIP-173 and BIP-350 use. |
+| Public keys | A SEC1 point decompressed, checked against y² = x³ + 7, and shown both compressed and uncompressed. |
+| Schnorr | BIP-340 verification against the 19 published vectors' own rules, with the reason a well-formed signature fails. Verification only. |
+| Taproot | Internal key, tweak, output key, address and scriptPubKey: the three steps BIP-341 puts between a key and a bc1p address. |
+| Script decoder | A scriptPubKey read out as its type, opcodes and implied address. It reads a script and never runs one. |
+| Address scan | Up to 100 addresses from one xpub, receive or change chain, three address kinds each, saved as CSV. Watch-only; an xprv is refused. |
 
 Three languages, English, French and Arabic, with the interface in
 right-to-left when Arabic is chosen. Addresses and hex stay left-to-right.
@@ -64,11 +71,14 @@ measures exactly that leak. Anything that handles a secret scalar, which means
 signing and private BIP-32 derivation, goes through `k1::scalar_mul_ct` instead,
 which processes every window and selects from the table with a mask.
 
-**The Timing screen is not the full dudect protocol.** It is a two-class Welch t
-test in that spirit. It does not replicate a finding in fresh runs, it subtracts
-no local median, it times no control operations, and its detection limit is
-computed from the two classes' variance rather than measured by inserting known
-delays. The screen says so, and `SOUNDNESS.md` records what follows from that.
+**The Timing screen still is not the full dudect protocol.** It replicates a
+finding across repetitions, runs a negative and a positive control beside the
+question, and measures the size of difference it can find by inserting one of
+known size. What it still does not do: its standard error comes from the classes'
+own variance rather than from a bootstrap of the samples, it subtracts no local
+median and relies on interleaving the four classes to share the drift, and it
+cannot pin a core or hold the clock speed, which no ordinary Android app can ask
+for. The screen says so, and `SOUNDNESS.md` records what follows from that.
 
 **It does not know what is behind a P2SH or P2WSH address.** An address commits
 to a hash. What spends it is known only to whoever holds the script.
@@ -116,7 +126,7 @@ library from the source next to it instead of running a binary of unknown age.
 ## Tests
 
 ```sh
-cd native && cargo test        # 84 tests, the full vector suite the Selftest screen shows
+cd native && cargo test        # 109 tests, the full vector suite the Selftest screen shows
 ./gradlew :app:testDebugUnitTest   # renders every screen into screenshots/
 ```
 

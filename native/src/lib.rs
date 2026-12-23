@@ -359,10 +359,36 @@ pub fn dispatch(op: i32, input: &str) -> String {
                         if t.step() { break; }
                         if slice_ms > 0 && (started.elapsed().as_millis() as u64) >= slice_ms { break; }
                     }
-                    format!("{{\"ok\":true,\"done\":{},\"samples\":{},\"t\":{:.4},\"meanA\":{:.1},\"meanB\":{:.1},\"limitNs\":{:.3},\"limitFrac\":{:.5},\"sdA\":{:.1},\"sdB\":{:.1},\"stdErr\":{:.3}}}",
-                        t.done(), t.class_a, t.t_value(), t.mean_a(), t.mean_b(),
-                        t.detection_limit_ns(), t.detection_limit_frac(),
-                        t.var_a().sqrt(), t.var_b().sqrt(), t.std_error())
+                    let s = t.summary();
+                    let done = t.done();
+                    // The last repetition's numbers, so the screen has something
+                    // to show before every repetition is in.
+                    let last = t.reps.last();
+                    let mut out = format!(
+                        "{{\"ok\":true,\"done\":{},\"reps_done\":{},\"reps\":{},\"samples\":{},\"per_class\":{},\"threshold\":{},\"median_t\":{:.4},\"crossed\":{},\"negative_crossed\":{},\"positive_detected\":{},\"limitNs\":{:.3},\"limitFrac\":{:.6},\"meanNs\":{:.1},\"positive_effect_ns\":{:.1},\"expected_effect_ns\":{:.1},\"dropped\":{},\"trustworthy\":{}",
+                        done, s.reps, t.reps_target, t.samples_in_rep(), t.per_class,
+                        timing::THRESHOLD, s.median_t, s.crossed, s.negative_crossed,
+                        s.positive_detected, s.median_limit_ns, s.median_limit_frac,
+                        s.mean_ns, s.median_positive_effect_ns, t.expected_effect_ns,
+                        s.dropped, t.trustworthy());
+                    if let Some(r) = last {
+                        out.push_str(&format!(
+                            ",\"last\":{{\"t\":{:.4},\"negative_t\":{:.4},\"positive_t\":{:.4},\"meanA\":{:.1},\"meanB\":{:.1},\"dropped\":{}}}",
+                            r.question.t, r.negative.t, r.positive.t,
+                            r.question.mean_a, r.question.mean_b, r.question.dropped));
+                    }
+                    if done {
+                        // The rows only travel once, at the end: they are what a
+                        // reader checks the summary against.
+                        let rows: Vec<String> = t.reps.iter().enumerate().map(|(i, r)| format!(
+                            "{{\"rep\":{},\"t\":{:.4},\"limit_ns\":{:.3},\"negative_t\":{:.4},\"positive_t\":{:.4},\"positive_effect_ns\":{:.1},\"dropped\":{}}}",
+                            i + 1, r.question.t, r.question.limit_ns(), r.negative.t,
+                            r.positive.t, r.positive.effect_ns(), r.question.dropped)).collect();
+                        out.push_str(&format!(",\"rows\":[{}],\"csv\":\"{}\"",
+                            rows.join(","), json_escape(&t.csv())));
+                    }
+                    out.push('}');
+                    out
                 }
                 None => "{\"ok\":false,\"error\":\"no such job\"}".into(),
             }
@@ -375,14 +401,23 @@ pub fn dispatch(op: i32, input: &str) -> String {
             format!("{{\"ok\":{}}}", removed)
         }
         7 => {
-            // new timing job
+            // new timing job. samples= is per class per repetition; reps= is how
+            // many independent repetitions to run, since one run is not a
+            // finding; crop= is where each pair is cut, as a fraction kept.
             let kv = parse_kv(input);
             let samples = field(&kv, "samples").and_then(|s| s.parse::<u32>().ok()).unwrap_or(2000);
+            let reps = field(&kv, "reps").and_then(|s| s.parse::<u32>().ok()).unwrap_or(5);
+            let crop = field(&kv, "crop").and_then(|s| s.parse::<f64>().ok()).unwrap_or(0.95);
+            let job = timing::Timing::new(k1::g(), samples, reps, crop);
+            let (per_class, reps, crop) = (job.per_class, job.reps_target, job.crop);
+            let (fmuls, fmul_ns, effect) = (job.extra_fmuls, job.fmul_ns, job.expected_effect_ns);
             let mut reg = jobs();
             let id = reg.next_id;
             reg.next_id += 1;
-            reg.jobs.insert(id, Job::Timing(timing::Timing::new(k1::g(), samples)));
-            format!("{{\"ok\":true,\"job\":{},\"samples\":{}}}", id, samples)
+            reg.jobs.insert(id, Job::Timing(job));
+            format!(
+                "{{\"ok\":true,\"job\":{},\"samples\":{},\"reps\":{},\"crop\":{:.3},\"threshold\":{},\"extra_fmuls\":{},\"fmul_ns\":{:.2},\"expected_effect_ns\":{:.1}}}",
+                id, per_class, reps, crop, timing::THRESHOLD, fmuls, fmul_ns, effect)
         }
         8 => "{\"ok\":true,\"engine\":\"secp256k1-rust\"}".to_string(),
         9 => {
@@ -879,11 +914,19 @@ mod tests {
         keys_present(&dispatch(5, &format!("job={}|budget=8", id)),
             &["ok", "done", "ops", "table", "giants", "m", "found", "pts"]);
         assert_eq!(dispatch(6, &format!("job={}", id)), "{\"ok\":true}");
-        let timing = dispatch(7, "samples=2");
-        keys_present(&timing, &["ok", "job", "samples"]);
+        let timing = dispatch(7, "samples=2|reps=1|crop=0.95");
+        keys_present(&timing, &["ok", "job", "samples", "reps", "crop", "threshold",
+            "extra_fmuls", "fmul_ns", "expected_effect_ns"]);
         let tid = timing.split("\"job\":").nth(1).unwrap().split(',').next().unwrap();
-        keys_present(&dispatch(5, &format!("job={}|budget=2", tid)),
-            &["ok", "done", "samples", "t", "meanA", "meanB", "limitNs", "limitFrac"]);
+        // One repetition of two samples finishes inside this budget, so the
+        // answer carries the rows and the CSV as well as the summary.
+        let stepped = dispatch(5, &format!("job={}|budget=8", tid));
+        keys_present(&stepped, &["ok", "done", "reps_done", "reps", "samples", "per_class",
+            "threshold", "median_t", "crossed", "negative_crossed", "positive_detected",
+            "limitNs", "limitFrac", "meanNs", "positive_effect_ns", "expected_effect_ns",
+            "dropped", "trustworthy", "last", "rows", "csv"]);
+        assert!(stepped.contains("\"done\":true"), "{}", stepped);
+        assert!(stepped.contains("rep,t_question,"), "the CSV header is missing: {}", stepped);
         assert!(dispatch(8, "").contains("\"engine\""));
         let xpub = "xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5";
         keys_present(&dispatch(9, &format!("key={}", xpub)),
