@@ -8,7 +8,6 @@ import androidx.compose.foundation.border
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.layout.ExperimentalLayoutApi
 import androidx.compose.foundation.layout.FlowRow
-import androidx.compose.foundation.layout.FlowRowScope
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.MaterialTheme
@@ -64,9 +63,13 @@ fun Panel(modifier: Modifier = Modifier, accent: Color = Mint, content: @Composa
  * labels are longer than the English ones they were laid out against, so the
  * wrapping is the fix rather than shorter words.
  */
+// The content takes no FlowRowScope on purpose: a receiver from an experimental
+// API would appear in this function's signature and every caller would need the
+// opt-in too, which is how the first attempt failed to compile. No chip row
+// needs the scope's weights or alignments.
 @OptIn(ExperimentalLayoutApi::class)
 @Composable
-fun ChipRow(label: String? = null, content: @Composable FlowRowScope.() -> Unit) {
+fun ChipRow(label: String? = null, content: @Composable () -> Unit) {
     if (label != null) {
         Label(label)
         Spacer(Modifier.height(2.dp))
@@ -75,8 +78,7 @@ fun ChipRow(label: String? = null, content: @Composable FlowRowScope.() -> Unit)
         Modifier.fillMaxWidth(),
         horizontalArrangement = Arrangement.spacedBy(6.dp),
         verticalArrangement = Arrangement.spacedBy(4.dp),
-        content = content,
-    )
+    ) { content() }
 }
 
 /**
