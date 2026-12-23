@@ -8,6 +8,7 @@
 use crate::codec;
 use crate::hashes;
 use crate::k1;
+use crate::schnorr;
 use crate::toy::{self, Curve, Pt};
 use crate::u256::{self, U256};
 
@@ -336,6 +337,10 @@ pub fn run() -> Vec<Check> {
         "gap: closing it needs a signature from another implementation",
     ));
 
+    // ---- published vector suites, read from native/vectors/ ----
+    bip340_suite(&mut v);
+    sec1_ecdsa_suite(&mut v);
+
     // ---- the attack engine ----
     let c: Curve = match toy::toy_curve(12) {
         Some(c) => c,
@@ -413,6 +418,340 @@ pub fn run() -> Vec<Check> {
     ));
 
     v
+}
+
+// ---------------------------------------------------------------------------
+// Published vector suites read from the copies in `native/vectors/`
+// ---------------------------------------------------------------------------
+
+/// BIP-340's own `test-vectors.csv`, copied into the repository. Reading the
+/// file rather than retyping the values is the point: a transcription error
+/// would be a vector that agrees with the bug it was meant to catch.
+const BIP340_CSV: &str = include_str!("../vectors/bip340.csv");
+
+/// A sample of the SEC 1 corpus, likewise copied. Only the secp256k1
+/// signature-verification lines are read; see `vectors/README.md` for the line
+/// format and where it was established from.
+const SEC1_VEC: &str = include_str!("../vectors/sec1-long.vec");
+
+fn hex_bytes(s: &str) -> Option<Vec<u8>> {
+    if s.len() % 2 != 0 { return None; }
+    let b = s.as_bytes();
+    let mut out = Vec::with_capacity(s.len() / 2);
+    for i in (0..b.len()).step_by(2) {
+        let hi = (b[i] as char).to_digit(16)?;
+        let lo = (b[i + 1] as char).to_digit(16)?;
+        out.push((hi * 16 + lo) as u8);
+    }
+    Some(out)
+}
+
+fn hex32(s: &str) -> Option<[u8; 32]> {
+    let b = hex_bytes(s)?;
+    if b.len() != 32 { return None; }
+    let mut o = [0u8; 32];
+    o.copy_from_slice(&b);
+    Some(o)
+}
+
+fn hex64(s: &str) -> Option<[u8; 64]> {
+    let b = hex_bytes(s)?;
+    if b.len() != 64 { return None; }
+    let mut o = [0u8; 64];
+    o.copy_from_slice(&b);
+    Some(o)
+}
+
+/// a*10, or None on overflow: 8a + 2a, built from shifts so the limb layout of
+/// `mul_wide` does not have to be assumed.
+fn mul10(a: &U256) -> Option<U256> {
+    let (a2, c1) = a.shl1();
+    if c1 { return None; }
+    let (a4, c2) = a2.shl1();
+    if c2 { return None; }
+    let (a8, c3) = a4.shl1();
+    if c3 { return None; }
+    let (r, c4) = a8.add(&a2);
+    if c4 { return None; }
+    Some(r)
+}
+
+/// A decimal integer, as the SEC 1 vector files write x, y, r and s. None for
+/// anything that is not one, or that does not fit in 256 bits.
+fn dec_u256(s: &str) -> Option<U256> {
+    if s.is_empty() { return None; }
+    let mut acc = u256::ZERO;
+    for ch in s.bytes() {
+        let d = (ch as char).to_digit(10)?;
+        acc = mul10(&acc)?;
+        let (sum, carry) = acc.add(&U256::from_u64(d as u64));
+        if carry { return None; }
+        acc = sum;
+    }
+    Some(acc)
+}
+
+// ---- BIP-340 ----
+
+/// Every row of BIP-340's test vectors: verification for all of them, and
+/// signing as well wherever the row carries a secret key. A verifier checked
+/// only against signatures it made itself is checked against nothing, which is
+/// why `schnorr::sign` exists at all.
+fn bip340_suite(v: &mut Vec<Check>) {
+    const SRC: &str = "BIP-340 test-vectors.csv";
+    let mut rows = 0usize;
+    for line in BIP340_CSV.lines().skip(1) {
+        let line = line.trim_end_matches(['\r', '\n']);
+        if line.trim().is_empty() { continue; }
+        // The comment is last and may hold commas, so it takes the remainder.
+        let f: Vec<&str> = line.splitn(8, ',').collect();
+        if f.len() < 7 {
+            v.push(ck("BIP-340 vectors: the file parses", "8 columns a row",
+                format!("a row with {} columns", f.len()), false, SRC));
+            return;
+        }
+        rows += 1;
+        let (idx, sk, pk, aux, msg, sig) = (f[0], f[1], f[2], f[3], f[4], f[5]);
+        let want_valid = f[6].eq_ignore_ascii_case("TRUE");
+        let comment = f.get(7).map(|c| c.trim()).unwrap_or("");
+
+        let name = if comment.is_empty() {
+            format!("BIP-340 vector {}", idx)
+        } else {
+            format!("BIP-340 vector {}: {}", idx, comment)
+        };
+
+        // ---- verification ----
+        let parsed = (hex32(pk), hex_bytes(msg), hex64(sig));
+        let readable = matches!(parsed, (Some(_), Some(_), Some(_)));
+        let outcome = match &parsed {
+            (Some(p), Some(m), Some(s)) => schnorr::verify(p, m, s),
+            // A row this app cannot even read is a failure of this suite, not
+            // a refusal to be counted as the expected one.
+            _ => Err("the row's public key, message or signature is not hex of the right length".into()),
+        };
+        let got_valid = outcome.is_ok();
+        let actual = match &outcome {
+            Ok(()) => "verifies".to_string(),
+            Err(e) => format!("refused: {}", e),
+        };
+        let expected = if want_valid {
+            "verifies".to_string()
+        } else if comment.is_empty() {
+            "refused".to_string()
+        } else {
+            format!("refused: {}", comment)
+        };
+        v.push(ck(&name, &expected, actual, readable && got_valid == want_valid, SRC));
+
+        // ---- signing, where the row has a secret key ----
+        if sk.is_empty() { continue; }
+        let name = format!("BIP-340 vector {}: signing reproduces the published signature", idx);
+        let parts = (U256::from_hex(sk), hex32(aux), hex_bytes(msg));
+        match parts {
+            (Some(d), Some(a), Some(m)) => {
+                let derived = schnorr::x_only_pubkey(&d).map(|p| hashes::to_hex(&p)).unwrap_or_default();
+                if !derived.eq_ignore_ascii_case(pk) {
+                    v.push(ck(&name, &pk.to_lowercase(), derived, false, SRC));
+                    continue;
+                }
+                match schnorr::sign(&d, &m, &a) {
+                    Ok(s) => {
+                        let got = hashes::to_hex(&s);
+                        v.push(ck(&name, &sig.to_lowercase(), got.clone(),
+                            got.eq_ignore_ascii_case(sig), SRC));
+                    }
+                    Err(e) => v.push(ck(&name, &sig.to_lowercase(), format!("no signature: {}", e), false, SRC)),
+                }
+            }
+            _ => v.push(ck(&name, &sig.to_lowercase(),
+                "the row's secret key, aux_rand or message is not hex".into(), false, SRC)),
+        }
+    }
+    // The file is read at build time, so an empty or truncated copy would
+    // otherwise show up as a suite that silently checks nothing.
+    v.push(ck(
+        "BIP-340: every published row was read",
+        "19 rows",
+        format!("{} rows", rows),
+        rows == 19,
+        SRC,
+    ));
+}
+
+// ---- SEC 1 / secp256k1 ECDSA verification ----
+
+/// The digest an index in the vector harness's hash list names, cut to the 32
+/// bytes secp256k1's 256-bit order takes (SEC 1 4.1.4 step 3: the leftmost
+/// min(ceil(log2 n), 8*hashlen) bits). None for a function this core does not
+/// carry.
+fn sec1_digest(hash_id: u32, msg: &[u8]) -> Option<[u8; 32]> {
+    let mut out = [0u8; 32];
+    match hash_id {
+        2 => out.copy_from_slice(&hashes::sha256(msg)),
+        3 => out.copy_from_slice(&hashes::sha384(msg)[..32]),
+        4 => out.copy_from_slice(&hashes::sha512(msg)[..32]),
+        // 0 SHA-1, 1 SHA-224, 5 SHA-512/224, 6 SHA-512/256, 7-10 SHA3,
+        // 11-12 SHAKE, 13 a toy hash: none of them is in this app.
+        _ => return None,
+    }
+    Some(out)
+}
+
+fn hash_name(hash_id: u32) -> &'static str {
+    match hash_id {
+        0 => "SHA-1", 1 => "SHA-224", 2 => "SHA-256", 3 => "SHA-384", 4 => "SHA-512",
+        5 => "SHA-512/224", 6 => "SHA-512/256", 7 => "SHA3-224", 8 => "SHA3-256",
+        9 => "SHA3-384", 10 => "SHA3-512", 11 => "SHAKE128", 12 => "SHAKE256",
+        13 => "the harness's toy hash",
+        _ => "an unknown hash",
+    }
+}
+
+/// r and s both in [1, n-1], which SEC 1 4.1.4 step 1 checks before the digest
+/// is computed. A signature that fails it is refused whatever the message
+/// hashes to, which is what lets a row be run when its hash is one this app
+/// does not have.
+fn rs_in_range(r: &U256, s: &U256) -> bool {
+    !r.is_zero() && !s.is_zero() && r.lt(&u256::n()) && s.lt(&u256::n())
+}
+
+/// SEC 1 3.2.3.1, partial public key validation: not the identity, both
+/// coordinates in the field, and on the curve. `verify-key` rows exist to
+/// check that this happens before the signature is looked at.
+fn partially_valid(x: &U256, y: &U256) -> bool {
+    x.lt(&u256::p()) && y.lt(&u256::p()) && k1::on_curve(&k1::Affine::new(*x, *y))
+}
+
+/// The `verify-secp256k1`, `verify-der-secp256k1` and `verify-key-secp256k1`
+/// lines of the SEC 1 sample. Most are negative cases, which is what makes
+/// them worth having: a verifier that accepts a zero r, a DER SEQUENCE of two
+/// SEQUENCEs or an unvalidated key passes no suite of its own making.
+fn sec1_ecdsa_suite(v: &mut Vec<Check>) {
+    const SRC: &str = "SEC 1 sample vectors (crypto-notes vectors/Sec1/sample/long.vec)";
+    let mut rows = 0usize;
+    let mut skipped: Vec<String> = Vec::new();
+
+    for line in SEC1_VEC.lines() {
+        let f: Vec<&str> = line.split_whitespace().collect();
+        let kind = match f.first() {
+            Some(&k) if k == "verify-secp256k1" || k == "verify-der-secp256k1"
+                || k == "verify-key-secp256k1" => k,
+            _ => continue,
+        };
+        rows += 1;
+        // <kind> <hash> <x> <y> <msg> <r> <s> => <0|1>   (two values for DER:
+        // <der> alone in place of r and s)
+        let der = kind == "verify-der-secp256k1";
+        let want_fields = if der { 8 } else { 9 };
+        if f.len() != want_fields || f[want_fields - 2] != "=>" {
+            v.push(ck(&format!("{} row {}", kind, rows), "a row this suite can read",
+                format!("{} fields", f.len()), false, SRC));
+            continue;
+        }
+        let hash_id = match f[1].parse::<u32>() { Ok(h) => h, Err(_) => continue };
+        let want_valid = f[want_fields - 1] == "1";
+        let name = format!("SEC 1 {} over {} (row {})", kind, hash_name(hash_id), rows);
+
+        let (x, y) = match (dec_u256(f[2]), dec_u256(f[3])) {
+            (Some(x), Some(y)) => (x, y),
+            // `fail` stands for the point at infinity, and a coordinate too
+            // wide for 256 bits cannot be a secp256k1 one either way.
+            _ => {
+                v.push(ck(&name, if want_valid { "verifies" } else { "refused" },
+                    "the row's public key is not a pair of 256-bit integers".into(),
+                    !want_valid, SRC));
+                continue;
+            }
+        };
+        let msg = match f[4].strip_prefix('x').and_then(hex_bytes) {
+            Some(m) => m,
+            None => {
+                v.push(ck(&name, "a row this suite can read", format!("message {}", f[4]), false, SRC));
+                continue;
+            }
+        };
+
+        // The signature: two decimal integers, or a DER encoding.
+        let (sig, parse_note) = if der {
+            match f[5].strip_prefix('x').and_then(hex_bytes) {
+                Some(b) => match k1::parse_der(&b) {
+                    Ok(s) => (Some(s), String::new()),
+                    Err(e) => (None, e),
+                },
+                None => (None, "the row's signature is not hex".to_string()),
+            }
+        } else {
+            match (dec_u256(f[5]), dec_u256(f[6])) {
+                (Some(r), Some(s)) => (Some(k1::Signature { r, s }), String::new()),
+                _ => (None, "r or s is not a 256-bit integer".to_string()),
+            }
+        };
+
+        // Everything that is decided before the message is hashed: a DER
+        // encoding the strict parser refuses, r or s outside [1, n-1], or a key
+        // that fails partial validation on a `verify-key` row.
+        let pre_digest_refusal = match &sig {
+            None => true,
+            Some(s) => !rs_in_range(&s.r, &s.s)
+                || (kind == "verify-key-secp256k1" && !partially_valid(&x, &y)),
+        };
+
+        let digest = sec1_digest(hash_id, &msg);
+        if digest.is_none() && !(pre_digest_refusal && !want_valid) {
+            // The row needs a hash this app does not have and its outcome is
+            // not settled before the hash is used, so it cannot be run. It is
+            // named in a declared limitation below rather than quietly dropped.
+            skipped.push(format!("row {} ({})", rows, hash_name(hash_id)));
+            continue;
+        }
+
+        let (got_valid, actual) = match (&sig, digest) {
+            (None, _) => (false, format!("refused: {}", parse_note)),
+            (Some(s), _) if !rs_in_range(&s.r, &s.s) =>
+                (false, "refused: r or s is not in [1, n-1]".to_string()),
+            (Some(_), _) if kind == "verify-key-secp256k1" && !partially_valid(&x, &y) =>
+                (false, "refused: the public key fails SEC 1 partial validation".to_string()),
+            // The key validation a `verify-key` row asks for is the arm above;
+            // for the other two kinds `verify` refuses a key off the curve on
+            // its own, so by here only the signature is left to judge.
+            (Some(s), Some(d)) => {
+                if k1::verify(&k1::Affine::new(x, y), &d, s) {
+                    (true, "verifies".to_string())
+                } else {
+                    (false, "refused: sG + eP does not have x = r".to_string())
+                }
+            }
+            // Unreachable: a missing digest with an in-range signature was
+            // skipped above.
+            (Some(_), None) => (false, "no digest for this hash".to_string()),
+        };
+
+        let expected = if want_valid { "verifies".to_string() } else { "refused".to_string() };
+        let actual = if digest.is_none() {
+            format!("{} (refused before the {} digest is needed)", actual, hash_name(hash_id))
+        } else {
+            actual
+        };
+        v.push(ck(&name, &expected, actual, got_valid == want_valid, SRC));
+    }
+
+    if !skipped.is_empty() {
+        v.push(limitation(
+            "SEC 1 rows this core has no hash for",
+            "every secp256k1 row run against its own digest",
+            format!("{} of {} rows need SHAKE128 or SHAKE256, which this app does not carry: {}",
+                skipped.len(), rows, skipped.join(", ")),
+            "gap: closing it needs Keccak, which nothing else in this app uses",
+        ));
+    }
+    v.push(ck(
+        "SEC 1: every secp256k1 verification row was read",
+        "31 rows",
+        format!("{} rows", rows),
+        rows == 31,
+        SRC,
+    ));
 }
 
 /// The first BIP-86 address, derived from the root key the BIP prints. The

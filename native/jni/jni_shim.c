@@ -11,7 +11,9 @@ extern long cl_call(int op, const unsigned char *in, size_t in_len,
  * core from the UI thread, from Dispatchers.Default, from the attack service
  * and from the WorkManager worker, and a single shared buffer means two calls
  * in flight overwrite each other's answer. 256 KB is far above the largest
- * answer any op produces (the selftest list, at about 20 KB). */
+ * answer any op produces: op 17 at the full MAX_SCAN of 100 rows is about
+ * 50 KB, since each row carries three addresses twice over (once as JSON and
+ * once in the CSV field), and the selftest list is about 22 KB. */
 static _Thread_local char out_buf[1 << 18];
 
 JNIEXPORT jstring JNICALL

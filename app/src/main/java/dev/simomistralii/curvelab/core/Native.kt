@@ -24,6 +24,21 @@ object Native {
     const val OP_XPUB_PARSE = 9
     const val OP_XPUB_DERIVE = 10
 
+    // The lab tools. These existed in the core with no way in from the app:
+    // the hashes every address is built on, the encodings in both directions,
+    // a SEC1 point taken apart, BIP-340 verification, the taproot tweak, a
+    // scriptPubKey read out, and a run of addresses from one xpub.
+    const val OP_HASH = 11
+    const val OP_CODEC = 12
+    const val OP_SEC1 = 13
+    const val OP_SCHNORR_VERIFY = 14
+    const val OP_TAPROOT = 15
+    const val OP_SCRIPT = 16
+    const val OP_XPUB_SCAN = 17
+
+    /** The longest run op 17 will walk, mirroring MAX_SCAN in native/src/lib.rs. */
+    const val MAX_SCAN = 100
+
     /**
      * The interval sizes the attack engine carries, mirroring MIN_BITS and
      * MAX_BITS in native/src/toy.rs. Op 4 returns both in its answer and refuses

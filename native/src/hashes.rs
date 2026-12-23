@@ -32,6 +32,16 @@ const H512: [u64; 8] = [
     0x6a09e667f3bcc908, 0xbb67ae8584caa73b, 0x3c6ef372fe94f82b, 0xa54ff53a5f1d36f1, 0x510e527fade682d1, 0x9b05688c2b3e6c1f, 0x1f83d9abfb41bd6b, 0x5be0cd19137e2179,
 ];
 
+/// SHA-384's initial hash value (FIPS 180-4 5.3.4): the same compression
+/// function and padding as SHA-512, a different starting state, truncated to
+/// 48 bytes. It is here for one reason: a `verify-key-secp256k1` vector in
+/// `vectors/sec1-long.vec` signs over SHA-384, and without it that row could
+/// not be run at all. It is not exposed through op 11.
+const H384: [u64; 8] = [
+    0xcbbb9d5dc1059ed8, 0x629a292a367cd507, 0x9159015a3070dd17, 0x152fecd8f70e5939,
+    0x67332667ffc00b31, 0x8eb44a8768581511, 0xdb0c2e0d64f98fa7, 0x47b5481dbefa4fa4,
+];
+
 // ------------------------------- SHA-256 -----------------------------------
 
 const K256: [u32; 64] = [
@@ -94,8 +104,21 @@ pub fn sha256d(data: &[u8]) -> [u8; 32] { sha256(&sha256(data)) }
 
 // ------------------------------- SHA-512 -----------------------------------
 
-pub fn sha512(data: &[u8]) -> [u8; 64] {
-    let mut h = H512;
+pub fn sha512(data: &[u8]) -> [u8; 64] { sha512_with(H512, data) }
+
+/// SHA-384: the SHA-512 compression run from SHA-384's initial state, keeping
+/// the leftmost 48 bytes of the result.
+pub fn sha384(data: &[u8]) -> [u8; 48] {
+    let full = sha512_with(H384, data);
+    let mut out = [0u8; 48];
+    out.copy_from_slice(&full[..48]);
+    out
+}
+
+/// The SHA-512 family's compression over a padded message, parameterised by
+/// the initial hash value so SHA-384 need not repeat it.
+fn sha512_with(iv: [u64; 8], data: &[u8]) -> [u8; 64] {
+    let mut h = iv;
     let mut msg = data.to_vec();
     let bitlen = (data.len() as u128).wrapping_mul(8);
     msg.push(0x80);
@@ -265,6 +288,20 @@ mod tests {
     fn sha256_abc() {
         assert_eq!(to_hex(&sha256(b"abc")),
             "ba7816bf8f01cfea414140de5dae2223b00361a396177a9cb410ff61f20015ad");
+    }
+
+    /// FIPS 180-4's own SHA-384 vectors, including the two-block case: the
+    /// truncation and the different initial state are both load-bearing.
+    #[test]
+    fn sha384_vectors() {
+        assert_eq!(to_hex(&sha384(b"abc")),
+            "cb00753f45a35e8bb5a03d699ac65007272c32ab0eded1631a8b605a43ff5bed8086072ba1e7cc2358baeca134c825a7");
+        assert_eq!(to_hex(&sha384(b"")),
+            "38b060a751ac96384cd9327eb1b1e36a21fdb71114be07434c0cc7bf63f6e1da274edebfe76f65fbd51ad2f14898b95b");
+        assert_eq!(to_hex(&sha384(b"abcdefghbcdefghicdefghijdefghijkefghijklfghijklmghijklmnhijklmnoijklmnopjklmnopqklmnopqrlmnopqrsmnopqrstnopqrstu")),
+            "09330c33f71147e83d192fc782cd1b4753111b173b3b05d22fa08086e3b0f712fcc7c71a557e2db966c3e9fa91746039");
+        // SHA-384 is not SHA-512 cut short: the state it starts from differs.
+        assert_ne!(sha384(b"abc")[..], sha512(b"abc")[..48]);
     }
 
     #[test]
