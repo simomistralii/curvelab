@@ -26,7 +26,7 @@ fun WallScreen(model: AppModel) {
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         Text(tr("The wall", "Le mur", "الجدار"), style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(tr("Log scale. The measured number is from your last run; the bar is 2^128.", "Échelle logarithmique. Le nombre mesuré vient de votre dernière exécution ; la barre est 2^128.", "مقياس لوغاريتمي. الرقم المقيس من آخر تشغيل لك، والعمود هو 2^128."),
+        Text(tr("Log scale from 1 operation. The measured number is from your last run; the bar is 2^128.", "Échelle logarithmique à partir de 1 opération. Le nombre mesuré vient de votre dernière exécution ; la barre est 2^128.", "مقياس لوغاريتمي يبدأ من عملية واحدة. الرقم المقيس من آخر تشغيل لك، والعمود هو 2^128."),
             style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
 
         Canvas(Modifier.fillMaxWidth().height(200.dp).clip(RoundedCornerShape(18.dp))) {
@@ -67,9 +67,17 @@ fun WallScreen(model: AppModel) {
             if (measured > 0) {
                 val lm = log10(measured)
                 drawLine(Mint, Offset(x(lm), h * 0.10f), Offset(x(lm), base), strokeWidth = 5f)
-                drawContext.canvas.nativeCanvas.drawText("your run", x(lm) - 34f, base + 68f, paint)
+                // label sits just above the axis, at the marker, so it cannot be read as 1e0
+                drawContext.canvas.nativeCanvas.drawText(
+                    "your run", x(lm) - 34f, base - 14f, paint
+                )
+                drawCircle(Mint, 7f, Offset(x(lm), base))
             }
         }
+
+        Label(tr("The axis starts at one operation, not zero, because a log scale cannot show zero.",
+                "L'axe commence à une opération, pas à zéro : une échelle log ne peut pas montrer zéro.",
+                "يبدأ المحور من عملية واحدة لا من صفر، لأن المقياس اللوغاريتمي لا يُظهر الصفر."))
 
         Panel {
             SectionTitle(tr("Measured, not modelled", "Mesuré, pas modélisé", "مقيس لا مُنمذج"))
@@ -81,7 +89,10 @@ fun WallScreen(model: AppModel) {
                 KeyValue(tr("measured ops", "opérations mesurées", "العمليات المقيسة"), "${last.ops}")
                 KeyValue("2^128", "3.4e38")
                 val decades = if (measured > 0) log10(bar) - log10(measured) else 0.0
-                KeyValue(tr("gap", "écart", "الفجوة"), String.format("%.1f", decades))
+                KeyValue(
+                    tr("gap", "écart", "الفجوة"),
+                    String.format("%.1f", decades) + " " + tr("orders of magnitude", "ordres de grandeur", "رتبة عشرية")
+                )
             }
         }
 
