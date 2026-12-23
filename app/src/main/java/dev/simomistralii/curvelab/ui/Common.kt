@@ -2,6 +2,7 @@ package dev.simomistralii.curvelab.ui
 
 import androidx.compose.animation.animateColorAsState
 import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.FastOutSlowInEasing
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.border
@@ -12,13 +13,20 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.FilterChipDefaults
 import androidx.compose.material3.LocalTextStyle
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.Icon
 import androidx.compose.material3.SelectableChipColors
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.mutableStateOf
+import androidx.compose.runtime.remember
+import androidx.compose.runtime.setValue
 import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.text.TextStyle
@@ -56,6 +64,58 @@ fun Panel(modifier: Modifier = Modifier, accent: Color = Mint, content: @Composa
             .padding(16.dp),
         content = content
     )
+}
+
+/**
+ * The head of a screen: a tinted mark, the name, and the one line that says
+ * what the screen is for.
+ *
+ * Every screen opened with two unadorned lines of text, which is why the app
+ * read as a wall of paragraphs with no landmarks. The mark gives each screen a
+ * fixed point and a colour, and it animates in once so arriving somewhere feels
+ * like arriving.
+ */
+@Composable
+fun ScreenHeader(
+    icon: ImageVector,
+    title: String,
+    subtitle: String? = null,
+    accent: Color = Mint,
+) {
+    var shown by remember { mutableStateOf(false) }
+    LaunchedEffect(Unit) { shown = true }
+    val lift by animateFloatAsState(
+        if (shown) 1f else 0f, tween(320, easing = FastOutSlowInEasing), label = "header"
+    )
+    Column(Modifier.fillMaxWidth().graphicsLayer { alpha = lift }) {
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Box(
+                Modifier
+                    .size(42.dp)
+                    .graphicsLayer {
+                        scaleX = 0.88f + 0.12f * lift
+                        scaleY = 0.88f + 0.12f * lift
+                    }
+                    .clip(RoundedCornerShape(13.dp))
+                    .background(
+                        Brush.linearGradient(
+                            listOf(accent.copy(alpha = 0.26f), accent.copy(alpha = 0.08f))
+                        )
+                    ),
+                contentAlignment = Alignment.Center,
+            ) {
+                Icon(icon, null, tint = accent, modifier = Modifier.size(22.dp))
+            }
+            Spacer(Modifier.width(12.dp))
+            Text(title, style = MaterialTheme.typography.headlineSmall,
+                color = MaterialTheme.colorScheme.onBackground)
+        }
+        if (subtitle != null) {
+            Spacer(Modifier.height(6.dp))
+            Text(subtitle, style = MaterialTheme.typography.bodySmall,
+                color = MaterialTheme.colorScheme.onSurfaceVariant)
+        }
+    }
 }
 
 /**

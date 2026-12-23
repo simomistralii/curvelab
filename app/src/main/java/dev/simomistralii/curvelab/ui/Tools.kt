@@ -5,12 +5,20 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.filled.Adjust
+import androidx.compose.material.icons.filled.Code
 import androidx.compose.material.icons.filled.ContentCopy
+import androidx.compose.material.icons.filled.Draw
+import androidx.compose.material.icons.filled.Park
+import androidx.compose.material.icons.filled.Tag
+import androidx.compose.material.icons.filled.Translate
 import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.LocalClipboardManager
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.AnnotatedString
@@ -85,19 +93,19 @@ private fun ShareRow(subject: String, body: String) {
     }
 }
 
-/** Title, one line of why, then the body. Every tool screen is this shape. */
+/** A mark, the name, one line of why, then the body. Every tool is this shape. */
 @Composable
 private fun ToolFrame(
+    icon: ImageVector,
     title: String,
     subtitle: String,
+    accent: Color = Mint,
     content: @Composable ColumnScope.() -> Unit,
 ) {
     val scroll = rememberScrollState()
     Column(Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Text(title, style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(subtitle, style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant)
+        ScreenHeader(icon, title, subtitle, accent)
         content()
     }
 }
@@ -122,6 +130,7 @@ fun HashScreen(model: AppModel) {
     val (out, run) = rememberRunner()
 
     ToolFrame(
+        Icons.Filled.Tag,
         tr("Hashes", "Empreintes", "البصمات"),
         tr("The digests Bitcoin is built on, over the bytes you give. The same code the Selftest screen checks against FIPS 180-4 and RFC 4231.",
             "Les empreintes sur lesquelles Bitcoin repose, sur les octets que vous donnez. Le même code que l'autotest vérifie face à FIPS 180-4 et RFC 4231.",
@@ -190,6 +199,7 @@ fun CodecScreen(model: AppModel) {
     val (out, run) = rememberRunner()
 
     ToolFrame(
+        Icons.Filled.Translate,
         tr("Codecs", "Codages", "الترميزات"),
         tr("Base58Check, Bech32 and Bech32m in both directions, with the checksum shown and a refusal worded the way the BIP words it.",
             "Base58Check, Bech32 et Bech32m dans les deux sens, avec la somme de contrôle affichée et un refus formulé comme le BIP le formule.",
@@ -260,6 +270,7 @@ fun PointScreen(model: AppModel) {
     val (out, run) = rememberRunner()
 
     ToolFrame(
+        Icons.Filled.Adjust,
         tr("Public keys", "Clés publiques", "المفاتيح العامة"),
         tr("Paste a SEC1 point, compressed or not. It is decompressed, checked against y² = x³ + 7, and shown both ways. A point that is not on the curve is refused with the reason.",
             "Collez un point SEC1, compressé ou non. Il est décompressé, vérifié face à y² = x³ + 7, et montré dans les deux formes. Un point hors de la courbe est refusé avec la raison.",
@@ -303,6 +314,7 @@ fun SchnorrScreen(model: AppModel) {
     val (out, run) = rememberRunner()
 
     ToolFrame(
+        Icons.Filled.Draw,
         tr("Schnorr signatures", "Signatures Schnorr", "تواقيع شنور"),
         tr("BIP-340 verification: x-only key, 64-byte signature, 32-byte message. The app verifies; it does not sign for you and has no key import.",
             "Vérification BIP-340 : clé x seule, signature de 64 octets, message de 32 octets. L'appli vérifie ; elle ne signe pas à votre place et n'importe aucune clé.",
@@ -353,6 +365,7 @@ fun TaprootScreen(model: AppModel) {
     val (out, run) = rememberRunner()
 
     ToolFrame(
+        Icons.Filled.Park,
         tr("Taproot tweak", "Ajustement taproot", "تعديل تابروت"),
         tr("Internal key, tweak, output key, address: the three steps BIP-341 puts between a key and a bc1p address. With no merkle root this is BIP-86, which is what a wallet derives.",
             "Clé interne, ajustement, clé de sortie, adresse : les trois étapes que BIP-341 place entre une clé et une adresse bc1p. Sans racine de Merkle, c'est BIP-86, ce que dérive un portefeuille.",
@@ -401,6 +414,7 @@ fun ScriptScreen(model: AppModel) {
     val (out, run) = rememberRunner()
 
     ToolFrame(
+        Icons.Filled.Code,
         tr("Script decoder", "Décodeur de script", "مفكّك السكربت"),
         tr("A scriptPubKey in, its opcodes and type out. It reads the script; it never runs one.",
             "Un scriptPubKey en entrée, ses opcodes et son type en sortie. Il lit le script ; il n'en exécute jamais.",

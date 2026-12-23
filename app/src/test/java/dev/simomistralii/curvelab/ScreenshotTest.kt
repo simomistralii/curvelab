@@ -125,6 +125,10 @@ class ScreenshotTest {
                 15 -> """{"ok":true,"internal":"cc8a4bc64d897bddc5fbc2f670f7a8ba0b386779106cf1223c6fc5d7cd6fc115","tweak":"2ca01ed85cf6b6526f73d39a1111cd80333bfdc00ce98992859848a90a6f0258","output":"a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c","parity":1,"address":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr","script":"5120a60869f0dbcf1dc659c9cecbaf8050135ea9e8cdc487053f1dc6880949dc684c","merkle":null,"network":"mainnet"}"""
                 16 -> """{"ok":true,"type":"p2wpkh","asm":"OP_0 OP_PUSHBYTES_20 751e76e8199196d454941c45d1b3a323f1433bd6","pushes":["751e76e8199196d454941c45d1b3a323f1433bd6"],"address":"bc1qw508d6qejxtdg4y5r3zarvary0c5xw7kv8f3t4","bytes":22,"ops":2,"network":"mainnet"}"""
                 17 -> """{"ok":true,"xpub":"xpub6D4BDPcP2GT577Vvch3R8wDkScZWzQzMMUm3PWbmWvVJrZwQY4VUNgqFJPMM3No2dFDFGTsxxpG5uJh7n7epu4trkrX7x7DogT5Uv6fcLW5","network":"mainnet","change":0,"from":0,"count":2,"max_scan":100,"rows":[{"index":0,"path":"0/0","pubkey":"024ac2b23769fb433a321cb602853dd3597c95d0ede67976045353372054a40e13","p2pkh":"1r1msgrPfqCMRAhg23cPBD9ZXH1UQ6jec","p2wpkh":"bc1qp9zsw2gt4l6vr0y6man2vcqcr4egsyv6qrjvah","p2tr":"bc1p5cyxnuxmeuwuvkwfem96lqzszd02n6xdcjrs20cac6yqjjwudpxqkedrcr"}],"csv":"index,path,pubkey,p2pkh,p2wpkh,p2tr\n"}"""
+                // The cost quote the attack screen asks for at every size. The
+                // canned answer is the 24-bit BSGS one, which is what the
+                // screen opens on.
+                18 -> """{"ok":true,"kind":"bsgs","bits":24,"expected_ops":6144,"worst_ops":8192,"table_entries":4096,"table_bytes":163840,"runnable":true,"max_runnable_bits":63,"secp256k1_expected_ops":680564733841876926926749214863536422912,"projection":true}"""
                 else -> """{"ok":false,"error":"not rendered"}"""
             }
         }

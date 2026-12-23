@@ -91,14 +91,12 @@ fun XpubScanScreen(model: AppModel) {
         Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(10.dp)
     ) {
-        Text(tr("Address scan", "Balayage d'adresses", "مسح العناوين"),
-            style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(
+        ScreenHeader(
+            androidx.compose.material.icons.Icons.Filled.FormatListNumbered,
+            tr("Address scan", "Balayage d'adresses", "مسح العناوين"),
             tr("A chain of addresses derived from one xpub, up to ${Native.MAX_SCAN} at a time, with the same rows as a CSV file. Watch-only: an extended public key cannot sign, and an xprv is refused.",
                 "Une chaîne d'adresses dérivées d'un xpub, jusqu'à ${Native.MAX_SCAN} à la fois, avec les mêmes lignes en fichier CSV. Lecture seule : une clé publique étendue ne peut pas signer, et un xprv est refusé.",
-                "سلسلة عناوين مشتقّة من xpub واحد، حتى ${Native.MAX_SCAN} في المرة، مع نفس الصفوف كملف CSV. للمراقبة فقط: المفتاح العام الممتد لا يوقّع، والـ xprv مرفوض."),
-            style = MaterialTheme.typography.bodySmall,
-            color = MaterialTheme.colorScheme.onSurfaceVariant
+                "سلسلة عناوين مشتقّة من xpub واحد، حتى ${Native.MAX_SCAN} في المرة، مع نفس الصفوف كملف CSV. للمراقبة فقط: المفتاح العام الممتد لا يوقّع، والـ xprv مرفوض.")
         )
 
         OutlinedTextField(

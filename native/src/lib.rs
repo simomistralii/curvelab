@@ -828,6 +828,37 @@ pub fn dispatch(op: i32, input: &str) -> String {
                 if root.testnet { "testnet" } else { "mainnet" },
                 change, from, count, MAX_SCAN, rows.join(","), json_escape(&csv))
         }
+        18 => {
+            // cost: what a size would take, including a size that will never
+            // run. The attack screen quotes this as the slider moves, so the
+            // numbers below the ceiling and the numbers above it come from one
+            // place and cannot drift apart.
+            let kv = parse_kv(input);
+            let kind = field(&kv, "kind").unwrap_or("bsgs");
+            if !matches!(kind, "brute" | "bsgs" | "kangaroo") {
+                return err_json(&format!("kind is '{}'; it must be brute, bsgs or kangaroo", kind));
+            }
+            let bits = match field(&kv, "bits").and_then(|s| s.parse::<u32>().ok()) {
+                Some(b) if (1..=256).contains(&b) => b,
+                Some(b) => return err_json(&format!("bits is {}; this quote covers 1 to 256", b)),
+                None => return err_json("give bits="),
+            };
+            let c = toy::cost_for_bits(kind, bits);
+            let worst = if c.worst_ops.is_finite() {
+                format!("{:.0}", c.worst_ops)
+            } else {
+                "null".to_string()
+            };
+            // A 256-bit curve is the one every screen in this app is really
+            // about, so its own figure travels with the quote rather than
+            // being written out again on the other side of the boundary.
+            format!(
+                "{{\"ok\":true,\"kind\":\"{}\",\"bits\":{},\"expected_ops\":{:.0},\"worst_ops\":{},\"table_entries\":{},\"table_bytes\":{},\"runnable\":{},\"max_runnable_bits\":{},\"secp256k1_expected_ops\":{:.0},\"projection\":true}}",
+                json_escape(kind), bits, c.expected_ops, worst, c.table_entries,
+                c.table_entries.saturating_mul(toy::TABLE_ENTRY_BYTES),
+                bits <= toy::MAX_BITS, toy::MAX_BITS,
+                toy::cost_for_bits("kangaroo", 256).expected_ops)
+        }
         _ => "{\"ok\":false,\"error\":\"unknown op\"}".to_string(),
     }
 }
@@ -937,6 +968,32 @@ mod tests {
         assert!(dispatch(-1, "").contains("unknown op"));
     }
 
+
+    /// Op 18 answers at any size, says plainly that it is a projection, and
+    /// marks the sizes that will never run.
+    #[test]
+    fn the_cost_quote_covers_sizes_that_never_run() {
+        let small = dispatch(18, "kind=bsgs|bits=24");
+        keys_present(&small, &["ok", "kind", "bits", "expected_ops", "worst_ops",
+            "table_entries", "table_bytes", "runnable", "max_runnable_bits",
+            "secp256k1_expected_ops", "projection"]);
+        assert!(small.contains("\"runnable\":true"), "{}", small);
+
+        let huge = dispatch(18, "kind=kangaroo|bits=256");
+        assert!(huge.contains("\"runnable\":false"), "{}", huge);
+        assert!(huge.contains("\"projection\":true"), "{}", huge);
+        // No budget exists at this size, and a JSON number cannot be NaN.
+        assert!(huge.contains("\"worst_ops\":null"), "{}", huge);
+
+        // The ceiling is the engine's own, not a number this op invented.
+        assert!(dispatch(18, &format!("kind=bsgs|bits={}", toy::MAX_BITS)).contains("\"runnable\":true"));
+        assert!(dispatch(18, &format!("kind=bsgs|bits={}", toy::MAX_BITS + 1)).contains("\"runnable\":false"));
+
+        assert!(dispatch(18, "kind=bsgs|bits=0").contains("\"ok\":false"));
+        assert!(dispatch(18, "kind=bsgs|bits=257").contains("\"ok\":false"));
+        assert!(dispatch(18, "kind=nope|bits=24").contains("\"ok\":false"));
+        assert!(dispatch(18, "kind=bsgs").contains("\"ok\":false"));
+    }
 
     /// The JSON surface of ops 11 to 17, against docs/native-api.md.
     #[test]

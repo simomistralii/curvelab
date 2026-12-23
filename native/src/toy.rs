@@ -405,6 +405,46 @@ pub fn cost(kind: &str, n: u64) -> Cost {
     }
 }
 
+/// The same costs for a size given in bits, including sizes this engine will
+/// never run.
+///
+/// `cost` takes the order of a real curve, which stops at 63 bits because the
+/// order has to fit a u64 and cross the JNI boundary as a JSON number. A
+/// person moving a slider to 256 is asking a different question: not "what
+/// will this run do" but "what would it take", and that question has an answer
+/// at any size. The formulas are the ones above, over n = 2^bits in f64, so
+/// the quote above the ceiling is continuous with the quote below it.
+///
+/// The BSGS table cap is applied here too: above about 40 bits the table stops
+/// growing and the giant phase grows instead, so the honest quote is not
+/// sqrt(n) but m + n/(2m) with m held at the cap. The result is a projection
+/// and never a measurement.
+pub fn cost_for_bits(kind: &str, bits: u32) -> Cost {
+    let nf = 2f64.powi(bits as i32);
+    match kind {
+        "brute" => Cost {
+            expected_ops: (nf + 1.0) / 2.0,
+            worst_ops: nf,
+            table_entries: 0,
+        },
+        "kangaroo" => Cost {
+            expected_ops: 2.0 * nf.sqrt(),
+            // The budget this engine would allow is a u64 quantity, so above
+            // the ceiling only the expectation is quoted.
+            worst_ops: f64::NAN,
+            table_entries: KANGAROO_TABLE_TARGET,
+        },
+        _ => {
+            let m = nf.sqrt().ceil().min(BSGS_TABLE_CAP as f64).max(1.0);
+            Cost {
+                expected_ops: m + nf / (2.0 * m),
+                worst_ops: m + (nf / m).ceil(),
+                table_entries: m as u64,
+            }
+        }
+    }
+}
+
 /// The baby-step count BSGS will use for a group of this size.
 pub fn bsgs_table_size(n: u64) -> u64 {
     ceil_sqrt(n.max(1)).clamp(1, BSGS_TABLE_CAP)
@@ -745,6 +785,49 @@ mod tests {
 
     /// The visualiser curve must be a group a scalar can actually walk: prime
     /// order, every affine point present, and G generating all of it.
+    /// The quote above the ceiling must join the quote below it: at a size the
+    /// engine can run, both forms of the formula agree on a power-of-two order.
+    #[test]
+    fn the_projection_continues_the_measured_quote() {
+        for kind in ["brute", "bsgs", "kangaroo"] {
+            for bits in [8u32, 16, 24, 32] {
+                let n = 1u64 << bits;
+                let near = cost(kind, n);
+                let proj = cost_for_bits(kind, bits);
+                let d = (near.expected_ops - proj.expected_ops).abs();
+                assert!(d <= near.expected_ops * 1e-9 + 1.0,
+                    "{} at {} bits: {} against {}", kind, bits, near.expected_ops, proj.expected_ops);
+            }
+        }
+    }
+
+    /// The sizes that will never run still answer, and answer the figures this
+    /// app quotes elsewhere: about 2^128 kangaroo hops for a 256-bit curve.
+    #[test]
+    fn a_256_bit_curve_is_quoted_and_never_runnable() {
+        let k = cost_for_bits("kangaroo", 256);
+        // 2*sqrt(2^256) = 2^129.
+        assert!((k.expected_ops.log2() - 129.0).abs() < 1e-9, "{}", k.expected_ops);
+        assert!(k.worst_ops.is_nan(), "no budget can be quoted at this size");
+
+        let b = cost_for_bits("brute", 256);
+        assert!((b.expected_ops.log2() - 255.0).abs() < 1e-9, "{}", b.expected_ops);
+
+        // BSGS holds its table at the cap, so it is no longer sqrt(n): the
+        // giant phase carries 2^256 / 2^21 of the work.
+        let s = cost_for_bits("bsgs", 256);
+        assert_eq!(s.table_entries, BSGS_TABLE_CAP);
+        assert!((s.expected_ops.log2() - 235.0).abs() < 1e-6, "{}", s.expected_ops);
+        assert!(s.expected_ops > k.expected_ops,
+            "a capped table cannot beat the kangaroo at this size");
+
+        // Every size in between answers with a finite expectation.
+        for bits in 64..=256u32 {
+            let c = cost_for_bits("kangaroo", bits);
+            assert!(c.expected_ops.is_finite() && c.expected_ops > 0.0, "{} bits", bits);
+        }
+    }
+
     #[test]
     fn visual_curve_is_cyclic_and_complete() {
         let c = visual_curve();

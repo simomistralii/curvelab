@@ -35,12 +35,13 @@ fun InspectorScreen(model: AppModel, initialAddress: String = "") {
         Modifier.fillMaxSize().verticalScroll(scroll).padding(16.dp),
         verticalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Text(tr("Address inspector", "Inspecteur d'adresses", "فاحص العناوين"),
-            style = MaterialTheme.typography.headlineSmall, color = Paper)
-        Text(tr("Decoded locally. Nothing leaves the phone.",
+        ScreenHeader(
+            androidx.compose.material.icons.Icons.Filled.Search,
+            tr("Address inspector", "Inspecteur d'adresses", "فاحص العناوين"),
+            tr("Decoded locally. Nothing leaves the phone.",
                 "Décodé sur l'appareil. Rien ne quitte le téléphone.",
-                "يُفكّ الترميز على الجهاز. لا شيء يغادر هاتفك."),
-            style = MaterialTheme.typography.bodySmall, color = MaterialTheme.colorScheme.onSurfaceVariant)
+                "يُفكّ الترميز على الجهاز. لا شيء يغادر هاتفك.")
+        )
 
         OutlinedTextField(
             value = text,
