@@ -20,8 +20,8 @@ key is never removed; new keys may be added.
 | 1 | selftest | — | `passed`, `total`, `limitations`, `checks[]` |
 | 2 | points | — | `points[]`, `p`, `a`, `b`, `order`, `gx`, `gy`, `equation` |
 | 3 | trace | `k=` | `k`, `steps[]` |
-| 4 | job_new | `kind=`, `bits=`, `k=` | `job`, `order`, `bits`, `expected_ops`, `worst_ops`, `table_entries`, `table_bytes`, `min_bits`, `max_bits`, `equation` |
-| 5 | job_step | `job=`, `budget=`, `ms=` | an attack job: `done`, `ops`, `table`, `found`, `table_bytes`, `pts[]`. A timing job: `reps_done`, `median_t`, `crossed`, `negative_crossed`, `positive_detected`, `limitNs`, `limitFrac`, `meanNs`, `positive_effect_ns`, `dropped`, `trustworthy`, `last{}`, and on the last step `rows[]` and `csv` |
+| 4 | job_new | `kind=`, `bits=`, `k=`, `curve=toy\|k1`, `seed=` | `job`, `order`, `bits`, `expected_ops`, `worst_ops`, `table_entries`, `table_bytes`, `min_bits`, `max_bits`, `equation`. With `curve=k1`: `curve: "secp256k1"`, `curve_bits: 256`, `key`, `target_x`, `target_y` and `order` as hex, and `seed` |
+| 5 | job_step | `job=`, `budget=`, `ms=` | an attack job: `done`, `ops`, `table`, `found`, `table_bytes`, `pts[]`; a secp256k1 job answers the same shape with `curve: "secp256k1"`, `found` as hex or null, and `pts` empty, because a 256-bit coordinate is not a point the visualiser can draw. A timing job: `reps_done`, `median_t`, `crossed`, `negative_crossed`, `positive_detected`, `limitNs`, `limitFrac`, `meanNs`, `positive_effect_ns`, `dropped`, `trustworthy`, `last{}`, and on the last step `rows[]` and `csv` |
 | 6 | job_cancel | `job=` | `ok` |
 | 7 | timing_new | `samples=` per class per repetition, `reps=`, `crop=` | `job`, `samples`, `reps`, `crop`, `threshold`, `extra_fmuls`, `fmul_ns`, `expected_effect_ns` |
 | 8 | engine | — | `engine` |
@@ -35,6 +35,22 @@ key is never removed; new keys may be added.
 | 16 | script | `script=` scriptPubKey hex | `asm`, `type`, `pushes[]`, `address` when one is implied |
 | 17 | xpub_scan | `xpub=`, `change=`, `from=`, `count=` | `rows[]` of `index`, `path`, `pubkey`, `p2pkh`, `p2wpkh`, `p2tr`, plus `csv` |
 | 18 | cost | `kind=`, `bits=` 1 to 256 | `expected_ops`, `worst_ops` (null where no budget exists), `table_entries`, `table_bytes`, `runnable`, `max_runnable_bits`, `secp256k1_expected_ops`, `projection: true` |
+
+## Searching the real curve
+
+`curve=k1` on op 4 starts the same three searches on secp256k1 itself. The curve
+is 256 bits whatever `bits` says; `bits` is the width of the interval the key was
+drawn from, between 1 and 256. The core draws that key from `seed` so a run can
+be repeated, and hands it back in `key`: it is a demonstration key, not a secret,
+and the screen shows it from the start rather than suggesting the search knows
+something it does not.
+
+A run over a narrow interval ends in seconds, on the real curve, with the real
+group arithmetic from `k1`. A run over the whole group starts, steps and never
+reports `done`, which is the honest answer: nothing here pretends to have
+searched a space it cannot cover. Baby-step giant-step holds its table at 2^18
+entries, so above 36 bits it cannot cover the interval either, and says so by
+never finishing rather than by refusing.
 
 ## The cost quote, in words
 

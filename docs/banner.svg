@@ -31,7 +31,7 @@
 
   <g font-family="ui-monospace,SFMono-Regular,Menlo,monospace">
     <text x="48" y="78" font-size="40" fill="#EDF2F7" font-weight="700">Curve&#160;Lab</text>
-    <text x="50" y="108" font-size="15" fill="#9FB0C3">secp256k1, addresses, toy attacks and timing &#8212; on the phone in your hand</text>
+    <text x="50" y="108" font-size="15" fill="#9FB0C3">secp256k1, addresses, discrete logs and timing &#8212; on the phone in your hand</text>
 
     <g font-size="13" fill="#3DE0C0">
       <text x="50" y="150">84 vectors pass</text>

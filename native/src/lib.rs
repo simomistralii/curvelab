@@ -1,11 +1,17 @@
 //! Curve Lab native core: a C ABI that the JNI shim calls, plus the reference
 //! engine behind `engine::Engine`.
 //!
-//! STUB LAYER. `engine` defines the interface the screens depend on. The
-//! implementations in `toy`, `codec`, `timing` and `selftest` are a reference
-//! stub so the screens can be exercised end to end. The real crates swap in by
-//! implementing the same trait; nothing above the trait should need to change.
+//! `engine` is a small trait for the three things a screen asks of the core
+//! without naming an algorithm: inspecting an address, the visualiser's points
+//! and a multiplication trace. It was once a stub, with the comment that said
+//! so left behind for a while after the real work landed. Everything else is
+//! implemented here and tested against published vectors: secp256k1 in `k1`
+//! over the 256-bit arithmetic in `u256`, ECDSA and RFC-6979, Schnorr and
+//! taproot in `schnorr`, SHA-256, RIPEMD-160 and HMAC in `hashes`, Base58Check
+//! and Bech32 in `codec`, script classification in `script`. No answer any
+//! screen shows is simulated.
 
+pub mod bigattack;
 pub mod codec;
 pub mod hashes;
 pub mod k1;
@@ -55,6 +61,11 @@ pub enum Job {
     Bsgs(toy::Bsgs),
     Kangaroo(toy::Kangaroo),
     Timing(timing::Timing),
+    // The same three searches on secp256k1 itself. They step through the same
+    // ops 4, 5 and 6, so a screen drives them exactly as it drives the others.
+    BigBrute(bigattack::BigBrute),
+    BigBsgs(bigattack::BigBsgs),
+    BigKangaroo(bigattack::BigKangaroo),
 }
 
 struct Registry {
@@ -260,10 +271,42 @@ pub fn dispatch(op: i32, input: &str) -> String {
             format!("{{\"ok\":true,\"k\":{},\"steps\":[{}]}}", k, body.join(","))
         }
         4 => {
-            // new attack job: kind=brute|bsgs|kangaroo, bits=.., k=..
+            // new attack job: kind=brute|bsgs|kangaroo, bits=.., k=..,
+            // curve=toy|k1. On secp256k1 the curve is always 256 bits and
+            // `bits` is the width of the interval the key was drawn from, so
+            // there is no size this refuses: a wide interval simply never
+            // finishes, and the screen says so instead of pretending.
             let kv = parse_kv(input);
             let kind = field(&kv, "kind").unwrap_or("bsgs");
             let bits = field(&kv, "bits").and_then(|s| s.parse::<u32>().ok()).unwrap_or(16);
+            if field(&kv, "curve") == Some("k1") {
+                let bits = bits.clamp(bigattack::MIN_BITS, bigattack::MAX_BITS);
+                let seed = field(&kv, "seed").and_then(parse_u64).unwrap_or(1);
+                let key = bigattack::key_from_seed(bits, seed);
+                let target = k1::scalar_mul(&key, &k1::g());
+                let est = toy::cost_for_bits(kind, bits);
+                let mut reg = jobs();
+                let id = reg.next_id;
+                reg.next_id += 1;
+                let job = match kind {
+                    "kangaroo" => Job::BigKangaroo(bigattack::BigKangaroo::new(target, bits)),
+                    "brute" => Job::BigBrute(bigattack::BigBrute::new(target, bits)),
+                    _ => Job::BigBsgs(bigattack::BigBsgs::new(target, bits)),
+                };
+                reg.jobs.insert(id, job);
+                let worst = if est.worst_ops.is_finite() {
+                    format!("{:.0}", est.worst_ops)
+                } else {
+                    "null".to_string()
+                };
+                return format!(
+                    "{{\"ok\":true,\"job\":{},\"curve\":\"secp256k1\",\"curve_bits\":256,\"bits\":{},\"seed\":{},\"key\":\"{}\",\"target_x\":\"{}\",\"target_y\":\"{}\",\"order\":\"{}\",\"kind\":\"{}\",\"min_bits\":{},\"max_bits\":{},\"expected_ops\":{:.0},\"worst_ops\":{},\"table_entries\":{},\"table_bytes\":{},\"equation\":\"y^2 = x^3 + 7 mod p\"}}",
+                    id, bits, seed, key.to_hex(),
+                    target.x.to_hex(), target.y.to_hex(), u256::n().to_hex(),
+                    json_escape(kind), bigattack::MIN_BITS, bigattack::MAX_BITS,
+                    est.expected_ops, worst, est.table_entries,
+                    est.table_entries * toy::TABLE_ENTRY_BYTES);
+            }
             let c = match toy::toy_curve(bits) {
                 Some(c) => c,
                 // Saying no is the honest answer. Handing back the largest
@@ -353,6 +396,42 @@ pub fn dispatch(op: i32, input: &str) -> String {
                         j.done(), j.ops, j.table_len(), 0,
                         j.found.map(|k| k.to_string()).unwrap_or("null".into()),
                         j.mean_jump, j.dp_hits, j.budget_ops, j.table_bytes(), pts.join(","))
+                }
+                Some(Job::BigBrute(j)) => {
+                    let mut _t = j.step(budget);
+                    while slice_ms > 0 && !j.done()
+                        && (started.elapsed().as_millis() as u64) < slice_ms
+                    {
+                        _t = j.step(budget);
+                    }
+                    format!("{{\"ok\":true,\"curve\":\"secp256k1\",\"done\":{},\"ops\":{},\"table\":0,\"giants\":0,\"m\":0,\"found\":{},\"tried\":\"{}\",\"table_bytes\":0,\"pts\":[]}}",
+                        j.done(), j.ops,
+                        j.found.map(|k| format!("\"{}\"", k.to_hex())).unwrap_or("null".into()),
+                        j.k.to_hex())
+                }
+                Some(Job::BigBsgs(j)) => {
+                    let mut _t = j.step(budget);
+                    while slice_ms > 0 && !j.done()
+                        && (started.elapsed().as_millis() as u64) < slice_ms
+                    {
+                        _t = j.step(budget);
+                    }
+                    format!("{{\"ok\":true,\"curve\":\"secp256k1\",\"done\":{},\"ops\":{},\"table\":{},\"giants\":{},\"m\":{},\"found\":{},\"giant_total\":{},\"table_bytes\":{},\"pts\":[]}}",
+                        j.done(), j.ops, j.table_len(), j.giants, j.total_baby(),
+                        j.found.map(|k| format!("\"{}\"", k.to_hex())).unwrap_or("null".into()),
+                        j.giant_total, j.table_bytes())
+                }
+                Some(Job::BigKangaroo(j)) => {
+                    let mut _t = j.step(budget);
+                    while slice_ms > 0 && !j.done()
+                        && (started.elapsed().as_millis() as u64) < slice_ms
+                    {
+                        _t = j.step(budget);
+                    }
+                    format!("{{\"ok\":true,\"curve\":\"secp256k1\",\"done\":{},\"ops\":{},\"table\":{},\"giants\":0,\"m\":0,\"found\":{},\"mean_jump\":{},\"dp_hits\":{},\"budget_ops\":{},\"table_bytes\":{},\"pts\":[]}}",
+                        j.done(), j.ops, j.table_len(),
+                        j.found.map(|k| format!("\"{}\"", k.to_hex())).unwrap_or("null".into()),
+                        j.mean_jump_bits, j.dp_hits, j.budget_ops, j.table_bytes())
                 }
                 Some(Job::Timing(t)) => {
                     for _ in 0..budget {
@@ -930,6 +1009,41 @@ mod tests {
             let pat = format!("\"{}\":", k);
             assert!(json.contains(&pat), "missing key {} in {}", k, json);
         }
+    }
+
+    #[test]
+    fn the_real_curve_runs_through_the_same_ops() {
+        // A key drawn from a one-byte interval, found by walking secp256k1
+        // itself. The answer op 5 reports has to be the key op 4 drew.
+        let started = dispatch(4, "kind=brute|curve=k1|bits=8|seed=3");
+        assert!(started.contains("\"curve\":\"secp256k1\""), "{started}");
+        assert!(started.contains("\"curve_bits\":256"), "{started}");
+        let key = field_of(&started, "key");
+        let job = field_of(&started, "job");
+        let mut last = String::new();
+        for _ in 0..300 {
+            last = dispatch(5, &format!("job={job}|budget=64"));
+            if last.contains("\"done\":true") { break; }
+        }
+        assert!(last.contains("\"done\":true"), "{last}");
+        assert_eq!(field_of(&last, "found"), key, "{last}");
+
+        // The whole group is accepted and does not finish.
+        let wide = dispatch(4, "kind=kangaroo|curve=k1|bits=256|seed=3");
+        assert!(wide.contains("\"ok\":true"), "{wide}");
+        let job = field_of(&wide, "job");
+        let step = dispatch(5, &format!("job={job}|budget=32"));
+        assert!(step.contains("\"done\":false"), "{step}");
+        assert!(step.contains("\"found\":null"), "{step}");
+    }
+
+    /// The value of `name` in a flat JSON object, quotes stripped.
+    fn field_of(json: &str, name: &str) -> String {
+        let pat = format!("\"{name}\":");
+        let at = json.find(&pat).unwrap_or_else(|| panic!("no {name} in {json}")) + pat.len();
+        let rest = &json[at..];
+        let end = rest.find([',', '}']).unwrap_or(rest.len());
+        rest[..end].trim_matches('"').to_string()
     }
 
     #[test]

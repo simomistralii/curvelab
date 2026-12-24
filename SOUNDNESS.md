@@ -177,7 +177,8 @@ like an oversight.
 ## 7. The attacks find the key they claim to find
 
 **Claim.** Brute force, baby-step giant-step and kangaroo return the discrete
-logarithm on the toy curves, for every size from 8 to 63 bits.
+logarithm on the toy curves, for every size from 8 to 63 bits, and on
+secp256k1 itself for a key drawn from a narrow interval.
 
 **Assumes.** The curve table is correct. Each of the 56 rows was generated and
 then verified independently: `p` prime and `≡ 3 (mod 4)`, the curve

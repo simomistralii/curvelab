@@ -102,15 +102,17 @@ fun WallScreen(model: AppModel) {
             tr("What the gap means", "Ce que l'écart signifie", "ماذا تعني الفجوة"),
             tr("The chart uses the operations your run counted, so the distance to the bar is arithmetic, " +
                     "not a claim about the future. At a billion operations per second the 2^128 bar is about " +
-                    "10^22 years. Your run finished because its curve is 8 to 63 bits: the bar is for a " +
-                    "256-bit curve, where the square-root methods still leave 2^128 to do.",
+                    "10^22 years. Your run finished because the space it searched was small, whichever curve " +
+                    "it walked: the bar is a key drawn from the whole 256-bit group, where the " +
+                    "square-root methods still leave 2^128 to do.",
                 "Le graphique utilise les opérations comptées par votre exécution : la distance jusqu'à la barre " +
                     "est de l'arithmétique, pas une prédiction. À un milliard d'opérations par seconde, la barre " +
-                    "2^128 vaut environ 10^22 ans. Votre exécution a fini parce que sa courbe fait 8 à 63 bits : " +
-                    "la barre concerne une courbe de 256 bits, où les méthodes en racine carrée laissent encore 2^128 à faire.",
+                    "2^128 vaut environ 10^22 ans. Votre exécution a fini parce que l'espace fouillé était petit, " +
+                    "quelle que soit la courbe parcourue : la barre représente une clé tirée du groupe de 256 bits " +
+                    "entier, où les méthodes en racine carrée laissent encore 2^128 à faire.",
                 "يستعمل الرسم العمليات التي عدّها تشغيلك، فالمسافة إلى العمود حساب لا تنبّؤ. وبمليار عملية في " +
-                    "الثانية يساوي عمود 2^128 نحو 10^22 سنة. انتهى تشغيلك لأن منحناه بين 8 و63 بت: أما العمود " +
-                    "فلمنحنى 256 بت، حيث تترك طرق الجذر التربيعي 2^128 عملية.")
+                    "الثانية يساوي عمود 2^128 نحو 10^22 سنة. انتهى تشغيلك لأن الفضاء الذي فُتّش كان صغيرًا، أيًّا كان " +
+                    "المنحنى: أما العمود فلمفتاح مسحوب من زمرة الـ 256 بت كاملة، حيث تترك طرق الجذر التربيعي 2^128 عملية.")
         )
     }
 }

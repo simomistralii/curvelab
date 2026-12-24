@@ -57,6 +57,41 @@ jobs:
           name: curvelab-screens
           path: screenshots/*.png
 
+  # A Release created from the Releases page sits there with no description and
+  # no APK for the four minutes the build takes, which reads as a publish that
+  # failed. This job needs no SDK and finishes in seconds: it puts the notes up
+  # at once, with a line saying the APK is still being built. The release job
+  # rewrites them at the end, without that line.
+  notes:
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/checkout@v4
+      - name: Put the notes up before the APK is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          NOTES="docs/notes-de-version/${TAG}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::No release notes at $NOTES"
+            exit 1
+          fi
+          {
+            echo "_L'APK signée est en cours de construction : elle sera jointe à cette page dans quelques minutes._"
+            echo
+            cat "$NOTES"
+          } > notes-while-building.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Curve Lab ${VERSION}" --notes-file notes-while-building.md
+          else
+            gh release create "$TAG" --title "Curve Lab ${VERSION}" --notes-file notes-while-building.md
+          fi
+
   release:
     runs-on: ubuntu-latest
     needs: [native]
@@ -109,6 +144,13 @@ jobs:
             echo "::error::the release APK is unsigned"; exit 1
           fi
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
+      # A library aligned to 4 KB cannot be mapped on a phone with 16 KB memory
+      # pages, and the app crashes when it loads. 0.5.0 shipped one such
+      # library, from CameraX, which would have taken the scan screen down.
+      - name: Every native library is aligned for 16 KB pages
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          python3 tools/check-so-alignment.py "$APK" --require 16384
       - uses: actions/upload-artifact@v4
         with:
           name: curvelab-release-apk

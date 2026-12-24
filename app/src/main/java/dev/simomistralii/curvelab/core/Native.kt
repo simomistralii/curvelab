@@ -4,8 +4,9 @@ package dev.simomistralii.curvelab.core
  * The single boundary to the Rust core.
  *
  * The core is Rust: secp256k1 field and point arithmetic, SEC1, Base58Check,
- * Bech32/Bech32m, BIP-32, ECDSA with RFC-6979 nonces, the toy attack engine
- * and the timing measurement. See native/src/lib.rs for the dispatch table.
+ * Bech32/Bech32m, BIP-32, ECDSA with RFC-6979 nonces, the discrete-logarithm
+ * searches on both the toy curves and secp256k1 itself, and the timing
+ * measurement. See native/src/lib.rs for the dispatch table.
  */
 object Native {
     private val loaded: Boolean = runCatching { System.loadLibrary("curvelab") }.isSuccess
@@ -58,6 +59,10 @@ object Native {
      */
     const val MIN_BITS = 8
     const val MAX_BITS = 63
+    // The smallest interval a secp256k1 run takes. The curve there is always
+    // 256 bits; this is the width of the interval the key was drawn from, so
+    // nothing above caps it.
+    const val MIN_KEY_BITS = 1
 
     @JvmStatic private external fun nativeCall(op: Int, input: String): String
 
