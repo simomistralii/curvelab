@@ -50,6 +50,8 @@ class AttackService : Service() {
         val job: Int = -1,
         val ops: Long = 0,
         val found: Long? = null,
+        // A secp256k1 run answers with a 256-bit key, which no Long holds.
+        val foundHex: String? = null,
         val done: Boolean = false,
         val elapsedMs: Long = 0,
     )
@@ -110,6 +112,7 @@ class AttackService : Service() {
                         job = job,
                         ops = o.optLong("ops"),
                         found = if (o.isNull("found")) null else o.optLong("found"),
+                        foundHex = if (o.isNull("found")) null else o.optString("found"),
                         done = done,
                         elapsedMs = System.currentTimeMillis() - started,
                     )

@@ -55,11 +55,12 @@ data class WatchEntry(
  * in 0.2.0, which it never was: a job runs on one thread and this number only
  * scaled the batch. Calling it what it is keeps the Effort dialog honest.
  *
- * [maxBits] is the largest interval the engine will search at this level. The
- * ceiling is the engine's own [dev.simomistralii.curvelab.core.Native] limit of
- * 63 bits, and the levels below it are the sizes that finish in seconds, in a
- * few minutes, and overnight on a phone-class core at roughly a million group
- * operations a second.
+ * [maxBits] is the largest interval a search FINISHES in at this level. It is
+ * not a ceiling on what will start: a search on secp256k1 runs at any size, it
+ * just does not end past this. The top of the ladder is the toy curves' own
+ * limit of 63 bits, and the levels below it are the sizes that finish in
+ * seconds, in a few minutes, and overnight on a phone-class core at roughly a
+ * million group operations a second.
  */
 enum class Effort(
     val label: String,

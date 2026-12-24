@@ -31,7 +31,7 @@ on, and it names the server it would use.
 | Inspector | Decodes Base58Check, Bech32 and Bech32m addresses into type, network, payload, scriptPubKey and what can spend them. Pastes or scans. |
 | Scan | Reads a QR code with an embedded decoder, no Play Services, and keeps reading: point it at another code and the answer changes. |
 | Curve | Draws y² = x³ + 7 mod 97, a curve of prime order 79, and steps through every doubling and addition of k·G with the intermediate points. |
-| Attacks | Brute force, baby-step giant-step and Pollard's kangaroo, stepped so the work is visible, with the engine's own cost estimate beside what it measured. Keeps running with the screen closed. The slider runs to 256 bits: up to 63 it runs, and past that it quotes what the size would cost at the rate your own phone reached, and refuses to start. |
+| Attacks | Brute force, baby-step giant-step and Pollard's kangaroo, stepped so the work is visible, with the engine's own cost estimate beside what it measured. Keeps running with the screen closed. Pick the curve: a small one, or secp256k1 itself, where the walk is the real 256-bit group arithmetic and the slider sets how wide an interval the key was drawn from. |
 | Race | The same instance solved three ways, timed the same way, which declines to rank two runs within 5% of each other. |
 | The wall | Your measured operation count and 2^128 on one log axis. |
 | Watchlist | A local list of addresses: add, rename, delete, inspect as a set, export and import. An optional balance lookup, off by default, through an Esplora server you choose. |
@@ -53,20 +53,31 @@ right-to-left when Arabic is chosen. Addresses and hex stay left-to-right.
 
 ## What it cannot do
 
-**It cannot break a real key.** A 256-bit curve needs about 2^128 group
-operations. The searches here finish because the curves are 8 to 63 bits. The
-engine refuses a larger size with an error naming its range instead of handing
-back a smaller curve, and the Attacks screen prints the gap in the same units it
-just measured.
+**It cannot break a real key.** A key drawn from the whole 256-bit group needs
+about 2^128 group operations to find. Every search here runs; what decides
+whether it ever ends is how large a space it has to cover, and the Attacks
+screen prints that gap in the same units it just measured.
 
-**The slider reaches 256 bits, and nothing above 63 runs.** A size past the
-ceiling is quoted, not attempted: the screen shows the operations the same
-formula gives for that size and divides them by the rate your phone actually
-reached. Dividing a number by a speed is arithmetic, not a measurement, and the
-screen says so where it shows it.
+**The searches run on secp256k1 itself, at every size.** Choose it on the
+Attacks screen and brute force, baby-step giant-step and the kangaroo walk the
+same 256-bit group that holds real keys, using the arithmetic in `k1` that the
+inspector, BIP-32, taproot and Schnorr use. The slider then sets how wide an
+interval the key was drawn from: a key from a narrow interval is found on that
+curve in seconds, and a key from the whole group is not found at all. That is
+the honest shape of the thing. What protects a key is that nobody can guess
+where it is, not the size of the curve it sits on.
 
-**63 bits is the ceiling, and it is a real wall, not a setting.** Each extra bit
-doubles brute force and multiplies the square-root methods by about 1.41. On a
+**The toy curves stop at 63 bits, and only they do.** Their order has to fit in
+a 64-bit integer, which is what makes them small enough to teach with: the
+search covers the whole group and ends. The engine refuses a larger toy curve
+with an error naming its range rather than handing back a smaller one.
+
+**Nothing claims to have measured a size it did not run.** Past the size a
+search can finish, the screen quotes rather than pretends: it shows the
+operations the same formula gives for that size and divides them by the rate
+your phone actually reached. Dividing a number by a speed is arithmetic, not a
+measurement, and the screen says so where it shows it. Each extra bit doubles
+brute force and multiplies the square-root methods by about 1.41. On a
 phone-class core at roughly a million group operations a second, 48 bits is
 seconds, 54 bits is minutes, 63 bits is an hour or two, and 128 bits is longer
 than the age of the universe.

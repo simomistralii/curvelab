@@ -26,17 +26,28 @@ object ProofCard {
     // The card is an image that leaves the app, so its caveat follows the
     // language the app is set to rather than going out in English whatever the
     // rest of the screen said.
-    private fun caveat(lang: String): String = when (lang) {
-        "fr" -> "Courbe jouet uniquement. Ceci mesure des courbes de 8 à 63 bits ; cela ne dit rien " +
-            "d'une clé de 256 bits, qui demande environ 2^128 opérations. Mesuré sur l'appareil nommé ci-dessus, par cette application."
-        "ar" -> "منحنى صغير فقط. هذا يقيس منحنيات من 8 إلى 63 بت، ولا يقول شيئًا عن مفتاح 256 بت " +
-            "الذي يحتاج نحو 2^128 عملية. مقيس على الجهاز المذكور أعلاه بهذا التطبيق."
-        else -> "Toy curve only. This measures 8-63 bit curves; it says nothing about a 256-bit key, " +
-            "which needs about 2^128 operations. Measured on the device named above, by this app."
-    }
+    private fun caveat(lang: String, run: RunRecord): String =
+        if (run.curve == "secp256k1") when (lang) {
+            // The curve was the real one. What was small is the interval the
+            // key came from, and the card has to say which, or the number on it
+            // reads as an attack on a real key.
+            "fr" -> "Courbe secp256k1, clé tirée d'un intervalle de ${run.bits} bits. Une vraie clé vient " +
+                "du groupe entier, qui demande environ 2^128 opérations. Mesuré sur l'appareil nommé ci-dessus, par cette application."
+            "ar" -> "منحنى secp256k1، ومفتاح مسحوب من فترة ${run.bits} بت. المفتاح الحقيقي يأتي من الزمرة " +
+                "كاملة، وهو ما يحتاج نحو 2^128 عملية. مقيس على الجهاز المذكور أعلاه بهذا التطبيق."
+            else -> "secp256k1, with the key drawn from a ${run.bits}-bit interval. A real key comes from the " +
+                "whole group, which needs about 2^128 operations. Measured on the device named above, by this app."
+        } else when (lang) {
+            "fr" -> "Courbe jouet de ${run.bits} bits. Cela ne dit rien d'une clé de 256 bits, " +
+                "qui demande environ 2^128 opérations. Mesuré sur l'appareil nommé ci-dessus, par cette application."
+            "ar" -> "منحنى صغير من ${run.bits} بت. لا يقول هذا شيئًا عن مفتاح 256 بت " +
+                "الذي يحتاج نحو 2^128 عملية. مقيس على الجهاز المذكور أعلاه بهذا التطبيق."
+            else -> "A toy curve of ${run.bits} bits. It says nothing about a 256-bit key, " +
+                "which needs about 2^128 operations. Measured on the device named above, by this app."
+        }
 
     fun share(context: Context, run: RunRecord, device: String, lang: String = "en"): Result<File> = runCatching {
-        val CAVEAT = caveat(lang)
+        val CAVEAT = caveat(lang, run)
         require(CAVEAT.isNotBlank()) { "the caveat must travel with the card" }
         val w = 1080
         val h = 1500

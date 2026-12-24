@@ -85,11 +85,16 @@ class AppModel(context: Context) {
     }
     fun exportTo(): String = store.exportText(watchlist)
 
-    fun addRun(kind: String, bits: Int, order: Long, ops: Long, ms: Long, found: Long?, effort: String, capped: Boolean) {
+    fun addRun(
+        kind: String, bits: Int, order: Long, ops: Long, ms: Long, found: Long?,
+        effort: String, capped: Boolean,
+        curve: String = "toy", foundHex: String? = null,
+    ) {
         val r = RunRecord(
             id = "run-${System.currentTimeMillis()}-${runs.size}",
             at = System.currentTimeMillis(), kind = kind, bits = bits, order = order,
             ops = ops, elapsedMs = ms, found = found, tableSize = 0, effort = effort, capped = capped,
+            curve = curve, foundHex = foundHex,
         )
         runs.add(0, r)
         history.save(runs)

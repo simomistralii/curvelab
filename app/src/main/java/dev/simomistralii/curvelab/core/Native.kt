@@ -58,6 +58,10 @@ object Native {
      */
     const val MIN_BITS = 8
     const val MAX_BITS = 63
+    // The smallest interval a secp256k1 run takes. The curve there is always
+    // 256 bits; this is the width of the interval the key was drawn from, so
+    // nothing above caps it.
+    const val MIN_KEY_BITS = 1
 
     @JvmStatic private external fun nativeCall(op: Int, input: String): String
 

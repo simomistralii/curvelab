@@ -57,24 +57,40 @@ jobs:
           name: curvelab-screens
           path: screenshots/*.png
 
-  # TEMPORARY: prints the page alignment of CameraX's own native library for
-  # several versions, so the bump below rests on a measurement. Removed once the
-  # version is chosen.
-  camerax-probe:
+  # A Release created from the Releases page sits there with no description and
+  # no APK for the four minutes the build takes, which reads as a publish that
+  # failed. This job needs no SDK and finishes in seconds: it puts the notes up
+  # at once, with a line saying the APK is still being built. The release job
+  # rewrites them at the end, without that line.
+  notes:
+    if: startsWith(github.ref, 'refs/tags/v')
     runs-on: ubuntu-latest
+    permissions:
+      contents: write
     steps:
       - uses: actions/checkout@v4
-      - name: Alignment of camera-core's libraries, version by version
+      - name: Put the notes up before the APK is ready
+        env:
+          GH_TOKEN: ${{ github.token }}
         run: |
-          for V in 1.4.2 1.5.0 1.6.0 1.7.0 1.8.0-alpha01; do
-            echo "=== camera-core $V ==="
-            URL="https://dl.google.com/dl/android/maven2/androidx/camera/camera-core/$V/camera-core-$V.aar"
-            if curl -fsSL "$URL" -o "core-$V.aar"; then
-              python3 tools/check-so-alignment.py "core-$V.aar" --require 16384 || true
-            else
-              echo "no such version published"
-            fi
-          done
+          set -euo pipefail
+          TAG="${GITHUB_REF_NAME}"
+          VERSION="${TAG#v}"
+          NOTES="docs/notes-de-version/${TAG}.md"
+          if [ ! -f "$NOTES" ]; then
+            echo "::error::No release notes at $NOTES"
+            exit 1
+          fi
+          {
+            echo "_L'APK signée est en cours de construction : elle sera jointe à cette page dans quelques minutes._"
+            echo
+            cat "$NOTES"
+          } > notes-while-building.md
+          if gh release view "$TAG" >/dev/null 2>&1; then
+            gh release edit "$TAG" --title "Curve Lab ${VERSION}" --notes-file notes-while-building.md
+          else
+            gh release create "$TAG" --title "Curve Lab ${VERSION}" --notes-file notes-while-building.md
+          fi
 
   release:
     runs-on: ubuntu-latest
