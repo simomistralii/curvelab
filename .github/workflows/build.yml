@@ -57,6 +57,25 @@ jobs:
           name: curvelab-screens
           path: screenshots/*.png
 
+  # TEMPORARY: prints the page alignment of CameraX's own native library for
+  # several versions, so the bump below rests on a measurement. Removed once the
+  # version is chosen.
+  camerax-probe:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - name: Alignment of camera-core's libraries, version by version
+        run: |
+          for V in 1.4.2 1.5.0 1.6.0 1.7.0 1.8.0-alpha01; do
+            echo "=== camera-core $V ==="
+            URL="https://dl.google.com/dl/android/maven2/androidx/camera/camera-core/$V/camera-core-$V.aar"
+            if curl -fsSL "$URL" -o "core-$V.aar"; then
+              python3 tools/check-so-alignment.py "core-$V.aar" --require 16384 || true
+            else
+              echo "no such version published"
+            fi
+          done
+
   release:
     runs-on: ubuntu-latest
     needs: [native]
@@ -109,6 +128,13 @@ jobs:
             echo "::error::the release APK is unsigned"; exit 1
           fi
           "$ANDROID_HOME/build-tools/34.0.0/apksigner" verify --print-certs "$APK"
+      # A library aligned to 4 KB cannot be mapped on a phone with 16 KB memory
+      # pages, and the app crashes when it loads. 0.5.0 shipped one such
+      # library, from CameraX, which would have taken the scan screen down.
+      - name: Every native library is aligned for 16 KB pages
+        run: |
+          APK=$(ls app/build/outputs/apk/release/*.apk | head -1)
+          python3 tools/check-so-alignment.py "$APK" --require 16384
       - uses: actions/upload-artifact@v4
         with:
           name: curvelab-release-apk
