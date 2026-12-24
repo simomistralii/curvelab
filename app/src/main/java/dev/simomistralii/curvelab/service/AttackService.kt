@@ -7,6 +7,7 @@ import android.os.Build
 import android.os.IBinder
 import androidx.core.app.NotificationCompat
 import dev.simomistralii.curvelab.core.Native
+import dev.simomistralii.curvelab.data.Store
 import kotlinx.coroutines.*
 import org.json.JSONObject
 import java.util.concurrent.atomic.AtomicBoolean
@@ -27,13 +28,17 @@ class AttackService : Service() {
         const val NOTIF = 42
         val progress = kotlinx.coroutines.flow.MutableStateFlow(AttackProgress())
 
-        fun start(context: Context, job: Int, kind: String, bits: Int, burst: Int, sliceMs: Int) {
+        fun start(
+            context: Context, job: Int, kind: String, bits: Int, burst: Int, sliceMs: Int,
+            curve: String = "toy",
+        ) {
             val i = Intent(context, AttackService::class.java)
                 .putExtra("job", job)
                 .putExtra("kind", kind)
                 .putExtra("bits", bits)
                 .putExtra("budget", burst)
                 .putExtra("ms", sliceMs)
+                .putExtra("curve", curve)
             if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) context.startForegroundService(i)
             else context.startService(i)
         }
@@ -68,6 +73,7 @@ class AttackService : Service() {
         val budget = intent?.getIntExtra("budget", 64) ?: 64
         val sliceMs = intent?.getIntExtra("ms", 16) ?: 16
         val handedOver = intent?.getIntExtra("job", -1) ?: -1
+        val curve = intent?.getStringExtra("curve") ?: "toy"
 
         val nm = getSystemService(Context.NOTIFICATION_SERVICE) as NotificationManager
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
@@ -75,13 +81,18 @@ class AttackService : Service() {
                 NotificationChannel(CHANNEL, "Attack runs", NotificationManager.IMPORTANCE_LOW)
             )
         }
-        startForeground(NOTIF, notification(kind, bits, "starting", ongoing = true))
+        startForeground(NOTIF, notification(
+            kind, bits, curve, say("starting", "démarrage", "جارٍ البدء"), ongoing = true))
 
         if (intent?.getBooleanExtra("stop", false) == true) {
             cancelled.set(true)
             stopSelf()
             return START_NOT_STICKY
         }
+        // A stop leaves this true, and the service object can outlive the
+        // stopSelf that followed it: a run started in that window would have
+        // left the loop at once and done nothing, without saying so.
+        cancelled.set(false)
         // A second start while one run is in flight would otherwise step the same
         // job from two threads at once.
         if (worker?.isActive == true) return START_NOT_STICKY
@@ -121,9 +132,10 @@ class AttackService : Service() {
                     val now = System.currentTimeMillis()
                     if (done || now - lastPost > 1000) {
                         lastPost = now
+                        val n = o.optLong("ops")
                         nm.notify(NOTIF, notification(
-                            kind, bits,
-                            "${o.optLong("ops")} group operations",
+                            kind, bits, curve,
+                            say("$n group operations", "$n opérations de groupe", "$n عملية زمرية"),
                             ongoing = !done
                         ))
                     }
@@ -137,20 +149,41 @@ class AttackService : Service() {
         return START_NOT_STICKY
     }
 
-    private fun notification(kind: String, bits: Int, line: String, ongoing: Boolean): Notification {
+    // The app's language, as the Settings screen set it. A notification is
+    /// built outside Compose, so it cannot reach `tr` and reads the same
+    /// preference for itself.
+    private fun say(en: String, fr: String, ar: String): String =
+        when (Store(this).lang) {
+            "fr" -> fr
+            "ar" -> ar
+            else -> en
+        }
+
+    private fun notification(
+        kind: String, bits: Int, curve: String, line: String, ongoing: Boolean,
+    ): Notification {
         val stop = PendingIntent.getService(
             this, 1, Intent(this, AttackService::class.java).putExtra("stop", true),
             PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT
         )
         return NotificationCompat.Builder(this, CHANNEL)
             .setContentTitle(
-                if (ongoing) "Curve Lab: $kind at $bits bits" else "Curve Lab: run finished"
+                if (!ongoing) say("Curve Lab: run finished", "Curve Lab : course terminée",
+                    "Curve Lab: انتهى التشغيل")
+                else if (curve == "secp256k1") say(
+                    "Curve Lab: $kind on secp256k1, key in $bits bits",
+                    "Curve Lab : $kind sur secp256k1, clé sur $bits bits",
+                    "Curve Lab: $kind على secp256k1، مفتاح في $bits بت")
+                else say(
+                    "Curve Lab: $kind on a toy curve of $bits bits",
+                    "Curve Lab : $kind sur une courbe jouet de $bits bits",
+                    "Curve Lab: $kind على منحنى صغير من $bits بت")
             )
             .setContentText(line)
             .setSmallIcon(android.R.drawable.stat_sys_download)
             .setOngoing(ongoing)
             .setOnlyAlertOnce(true)
-            .apply { if (ongoing) addAction(0, "Stop", stop) }
+            .apply { if (ongoing) addAction(0, say("Stop", "Arrêter", "إيقاف"), stop) }
             .build()
     }
 

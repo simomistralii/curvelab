@@ -43,8 +43,10 @@ fun AttacksScreen(model: AppModel) {
     // the answer and the key the run hid both travel as hex.
     var foundHex by remember { mutableStateOf<String?>(null) }
     var keyHex by remember { mutableStateOf("") }
-    // Which curve the search walks: the small ones, or secp256k1 itself.
-    var onK1 by remember { mutableStateOf(false) }
+    // Which curve the search walks. It opens on secp256k1: the lab is about
+    // real keys, and a screen that opened on a 20-bit curve read as though the
+    // app could not go further.
+    var onK1 by remember { mutableStateOf(true) }
     var order by remember { mutableStateOf(0L) }
     var elapsed by remember { mutableStateOf(0L) }
     var expectedOps by remember { mutableStateOf(0.0) }
@@ -153,10 +155,15 @@ fun AttacksScreen(model: AppModel) {
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
         ScreenHeader(
             Icons.Filled.Bolt,
-            tr("Toy attacks", "Attaques jouets", "هجمات على منحنيات صغيرة"),
-            tr("Measured on curves small enough to finish, quoted on every size up to 256 bits. The slider crosses from one to the other.",
-                "Mesuré sur des courbes assez petites pour finir, chiffré sur toutes les tailles jusqu'à 256 bits. Le curseur passe de l'un à l'autre.",
-                "مقيس على منحنيات صغيرة تكفي للانتهاء، ومقدَّر لكل حجم حتى 256 بت. والمؤشّر يعبر من أحدهما إلى الآخر."),
+            tr("Attacks", "Attaques", "هجمات"),
+            if (onK1)
+                tr("Running on secp256k1, a 256-bit curve: the same group that holds real keys. The slider sets how wide an interval the key was drawn from.",
+                    "Sur secp256k1, une courbe de 256 bits : le groupe même qui porte les vraies clés. Le curseur donne la largeur de l'intervalle d'où la clé a été tirée.",
+                    "على secp256k1، منحنى من 256 بت: الزمرة نفسها التي تحمل المفاتيح الحقيقية. والمنزلق يحدّد عرض الفترة التي سُحب منها المفتاح.")
+            else
+                tr("Running on a toy curve, small enough that the search covers the whole group and ends.",
+                    "Sur une courbe jouet, assez petite pour que la recherche couvre le groupe entier et se termine.",
+                    "على منحنى صغير، صغير بما يكفي ليغطي البحث الزمرة كلها وينتهي."),
             Amber
         )
 
@@ -193,7 +200,12 @@ fun AttacksScreen(model: AppModel) {
                     "منحنى صغير: البحث ينتهي وفضاء البحث هو الزمرة كلها.")
         )
 
-        Text(tr("Interval size", "Taille de l'intervalle", "حجم الفترة"),
+        Text(
+            if (onK1)
+                tr("Curve 256 bit · key's interval", "Courbe 256 bits · intervalle de la clé",
+                    "منحنى 256 بت · فترة المفتاح")
+            else
+                tr("Toy curve · whole group", "Courbe jouet · groupe entier", "منحنى صغير · الزمرة كلها"),
             style = MaterialTheme.typography.labelMedium, color = MaterialTheme.colorScheme.onSurfaceVariant)
         Row(verticalAlignment = Alignment.CenterVertically) {
             Text("$bits bit", style = MaterialTheme.typography.titleMedium, color = Mint,
@@ -336,7 +348,8 @@ fun AttacksScreen(model: AppModel) {
                     background = on
                     if (on) {
                         if (Build.VERSION.SDK_INT >= 33) askNotify.launch(Manifest.permission.POST_NOTIFICATIONS)
-                        AttackService.start(context, job, kind, bits, model.effort.burst, model.effort.sliceMs)
+                        AttackService.start(context, job, kind, bits, model.effort.burst,
+                            model.effort.sliceMs, curve = if (onK1) "secp256k1" else "toy")
                     } else {
                         AttackService.stop(context)
                         running = job >= 0

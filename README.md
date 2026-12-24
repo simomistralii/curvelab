@@ -1,5 +1,5 @@
 <p align="center">
-  <img src="docs/banner.svg" alt="Curve Lab: secp256k1, addresses, toy attacks and timing, on the phone in your hand" width="880">
+  <img src="docs/banner.svg" alt="Curve Lab: secp256k1, addresses, discrete logs and timing, on the phone in your hand" width="880">
 </p>
 
 <p align="center">
